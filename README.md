@@ -134,7 +134,7 @@ URL の `/d/` の後ろ（contentId）が同じタブを重複とみなします
 - 開発中はリポジトリのフォルダをそのまま「パッケージ化されていない拡張機能を読み込む」で読み込めます
 - Gofile の画面の文言が変わると不存在判定が動かなくなります。判定の決まり（URL・タイトル・見出し・Too many requests の文言・パスワード入力欄の目印）はすべて `common.js` にあるので、そこだけを直してください
   - 直す前に、`tests/common.test.js` に今の Gofile の形の例を足しておくと、直したあとに前の形を壊していないかも確かめられます
-- テスト：`node --test tests/`（Node.js 18 以上。追加のインストールは不要）。GitHub に push すると、CI（`.github/workflows/ci.yml`）でも同じテストと構文のチェックが走ります。`tests/` と `.github/` はリリース用 ZIP に入りません
+- テスト：`node --test "tests/*.test.js"`（Node.js 22 以上。追加のインストールは不要。22・24 はフォルダを渡すと読めないので、ファイルを glob で渡します）。GitHub に push すると、CI（`.github/workflows/ci.yml`）でも同じテストと構文のチェックが走ります。`tests/` と `.github/` はリリース用 ZIP に入りません
 - gofile-jd2 からの知らせの形は `window.postMessage({ source: 'gofile-jd2', type: 'sent', urls: [...] }, location.origin)` です（`content.js` が受け取ります）
   - `common.js` は content script・ES module・`executeScript` のどれからも読み込めるよう、`import` / `export` を使わずに `globalThis.gofile` へ置いています
 

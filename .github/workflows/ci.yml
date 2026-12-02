@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: '24.x'
       - name: テスト
-        run: node --test tests/
+        run: node --test "tests/*.test.js"
       - name: 構文
         run: for f in *.js; do node --check "$f"; done
       - name: manifest.json（読めるか・書いてあるファイルがあるか・タグと版がそろっているか）

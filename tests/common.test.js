@@ -1,5 +1,5 @@
 // common.js（Gofile の URL と画面の見分け方・共通の決まりごと）のテスト。
-// 実行: node --test tests/
+// 実行: node --test "tests/*.test.js"（Node.js 22 以上。22・24 はフォルダを渡すと読めないので、ファイルを glob で渡す）
 // Gofile の文言や URL の形が変わって common.js を直したら、ここに今の形の例を足してから直す。
 'use strict';
 const test = require('node:test');
