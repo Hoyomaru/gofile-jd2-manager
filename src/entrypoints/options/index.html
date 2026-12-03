@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="manifest.open_in_tab" content="true">
+<title>設定 · Gofile Tab Cleaner</title>
+<link rel="stylesheet" href="../popup/style.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="page">
+    <header>
+      <img src="/icons/icon32.png" alt="" width="20" height="20">
+      <h1>Gofile Tab Cleaner の設定</h1>
+    </header>
+    <p class="lead">自動処理のオン・オフは、ポップアップの「自動処理」で切り替えます。</p>
+
+    <section class="card" aria-labelledby="historyHead">
+      <h2 id="historyHead">最近閉じたタブ</h2>
+      <label class="row">
+        <span class="text">
+          <span class="title">履歴の保存期間</span>
+          <span class="desc">過ぎた「最近閉じたタブ」は自動で消えます</span>
+        </span>
+        <select id="retentionDays" class="select">
+          <option value="1">1日</option>
+          <option value="3">3日</option>
+          <option value="7">7日</option>
+          <option value="30">30日</option>
+          <option value="0">無期限</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="card" aria-labelledby="doneHead">
+      <h2 id="doneHead">ダウンロード済みの記録</h2>
+      <div class="row static stack">
+        <span class="text">
+          <span class="title">gofile-jd2 で JD2 へ送ったコンテンツ</span>
+          <span class="desc" id="doneDesc">–</span>
+        </span>
+        <div class="row-actions">
+          <button id="exportDone" class="btn ghost" title="記録をファイルに保存します（入れ直した時やほかのパソコンで読み込めます）">書き出す</button>
+          <button id="clearDone" class="btn ghost danger-text" data-confirm="もう一度押すと消します">記録を消す</button>
+        </div>
+      </div>
+      <div class="row static import">
+        <span class="text">
+          <span class="title">読み込む</span>
+          <span class="desc">「書き出す」で保存したファイル（.json）を選ぶと、今の記録に足します。同じコンテンツは、新しいほうの時刻を残します。</span>
+          <input type="file" id="file" accept=".json,application/json" aria-label="読み込むファイル">
+          <span class="result" id="preview" aria-live="polite"></span>
+          <span class="import-actions"><button id="go" class="btn primary" disabled>読み込む</button></span>
+          <span class="result" id="result" aria-live="polite"></span>
+        </span>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

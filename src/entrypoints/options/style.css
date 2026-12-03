@@ -1,0 +1,18 @@
+/* 設定の画面（タブで開く）。色と部品はポップアップ（../popup/style.css）のものを使い、ページの形だけをここで決める */
+body { width: auto; padding: 32px 16px; background: var(--bg); font-size: 14px; }
+/* ポップアップより広い画面なので、説明の文字を小さくしすぎない */
+.desc { font-size: var(--fs-m); }
+.title { font-size: 14px; }
+.page { max-width: 560px; margin: 0 auto; }
+.lead { color: var(--muted); font-size: var(--fs-s); margin: 0 0 14px; }
+.card {
+  margin-bottom: 14px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-l); box-shadow: var(--shadow);
+}
+.card > h2 { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.row.import .text { gap: 6px; }
+.row.import input[type="file"] { font: inherit; font-size: var(--fs-s); margin-top: 4px; }
+.import-actions { display: block; }
+.result { font-size: var(--fs-m); margin-top: 0; }
+.result.warn { color: var(--warn); }
+.result.ok { color: var(--ok); }

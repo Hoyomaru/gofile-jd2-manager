@@ -101,8 +101,8 @@ test('clearLog: 書き込み中の履歴があっても、消したものが戻�
   assert.deepEqual(chrome.storage.local.data.log, []);
 });
 
-test('ポップアップと読み込みの画面は storage.local に書かない（履歴や済みの書き込みは background に頼む）', () => {
-  for (const file of [POPUP, path.join(root, 'src/entrypoints/import/main.ts')]) {
+test('ポップアップと設定の画面は storage.local に書かない（履歴や済みの書き込みは background に頼む）', () => {
+  for (const file of [POPUP, path.join(root, 'src/entrypoints/options/main.ts')]) {
     const src = fs.readFileSync(file, 'utf8');
     assert.doesNotMatch(src, /storage\.local\.(set|remove|clear)\b/, file);
   }
@@ -171,7 +171,7 @@ test('バッジ: ツールチップに数の内訳を出し、0 なら名前だ�
 });
 
 // ---- 済みの記録の読み込み ----
-const extensionPage = { url: 'chrome-extension://test-extension-id/import.html', tab: { id: 50 } };
+const extensionPage = { url: 'chrome-extension://test-extension-id/options.html', tab: { id: 50 } };
 
 test('importDone: 新しい時刻を残して合わせ、増えた数を返す', async () => {
   chrome.storage.local.data.done = { Aaa111: 5, Bbb222: 5 };

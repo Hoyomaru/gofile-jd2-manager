@@ -3,19 +3,15 @@ import { browser } from 'wxt/browser';
 import { contentIdFromUrl } from '@/utils/gofile';
 import type { Status } from '@/utils/tab-cleaner';
 import { tabUrl, type Tab } from './core';
-import { getDone } from './log';
 import { groupByContent, splitDuplicates } from './dedupe';
 import { getRetryMap } from './retry';
 import { getPasswordMap } from './password';
 import { getReopenState } from './open';
 import { getScanState } from './scan';
 
+// タブの状況。バッジはタブが変わるたびに数えるので、済みの記録（最大 2 万件）は読まない
+// （済みの件数は設定の画面が storage から直接数える）
 export async function getStatus(): Promise<Status> {
-  return { ...await getTabStatus(), doneCount: Object.keys(await getDone()).length };
-}
-
-// タブの状況だけ。バッジはタブが変わるたびに数えるので、済みの記録（最大 2 万件）は読まない
-async function getTabStatus(): Promise<Omit<Status, 'doneCount'>> {
   const tabs = (await browser.tabs.query({})).filter((t) => contentIdFromUrl(tabUrl(t)));
   // 閉じられる重複タブの数（ピン留めは閉じないので数えない）
   let duplicates = 0;
@@ -58,7 +54,7 @@ export function initBadge(): void {
 export function updateBadgeSoon(): void {
   clearTimeout(badgeTimer);
   badgeTimer = setTimeout(async () => {
-    const st = await getTabStatus().catch(() => null);
+    const st = await getStatus().catch(() => null);
     if (!st) return;
     const parts = [
       st.duplicates && `重複 ${st.duplicates}`,

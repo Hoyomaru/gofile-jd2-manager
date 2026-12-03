@@ -148,37 +148,60 @@ test('右クリック: ページの Gofile リンクをまとめて開く（ほ�
   ]);
 });
 
-test('ポップアップ: 済みの記録を書き出し、読み込みの画面で別のプロファイルに足せる', async ({ context, sw, extensionId }) => {
+test('設定の画面: 済みの記録を書き出し、読み込みで別のプロファイルに足せる', async ({ context, sw, extensionId }) => {
   await storageSet(sw, 'local', { done: { Aaa11111: 1_700_000_000_000, Bbb22222: 1_700_000_000_500 } });
+  // ポップアップの歯車から開く
   const popup = await openPopup(context, extensionId);
-  await popup.click('#auto > summary');
-  await expect(popup.locator('#doneDesc')).toHaveText(/^2 件。/);
-  const [download] = await Promise.all([popup.waitForEvent('download'), popup.click('#exportDone')]);
+  const [options] = await Promise.all([context.waitForEvent('page'), popup.click('#openOptions')]);
+  await options.waitForLoadState();
+  expect(options.url()).toBe(`chrome-extension://${extensionId}/options.html`);
+  await expect(options.locator('#doneDesc')).toHaveText(/^2 件。/);
+  const [download] = await Promise.all([options.waitForEvent('download'), options.click('#exportDone')]);
   expect(download.suggestedFilename()).toMatch(/^gofile-tab-cleaner-done-\d{8}\.json$/);
   const fs = await import('node:fs/promises');
   const file = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
   expect(file).toMatchObject({ format: 'gofile-tab-cleaner/done', version: 1, count: 2 });
 
-  // 別の環境のつもりで記録を入れ替え、書き出したファイルを読み込む
+  // 別の環境のつもりで記録を入れ替え、書き出したファイルを読み込む（件数の表示も storage の変化で変わる）
   await storageSet(sw, 'local', { done: { Bbb22222: 1_800_000_000_000, Ccc33333: 1 } });
-  const [importPage] = await Promise.all([context.waitForEvent('page'), popup.click('#importDone')]);
-  await importPage.waitForLoadState();
-  expect(importPage.url()).toBe(`chrome-extension://${extensionId}/import.html`);
-  await importPage.setInputFiles('#file', { name: 'done.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
-  await expect(importPage.locator('#preview')).toHaveText('2 件の記録があります');
-  await importPage.click('#go');
-  await expect(importPage.locator('#result')).toHaveText('1 件を足し、0 件の時刻を新しくしました。記録は全部で 3 件です。');
+  await options.setInputFiles('#file', { name: 'done.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(options.locator('#preview')).toHaveText('2 件の記録があります');
+  await options.click('#go');
+  await expect(options.locator('#result')).toHaveText('1 件を足し、0 件の時刻を新しくしました。記録は全部で 3 件です。');
+  await expect(options.locator('#doneDesc')).toHaveText(/^3 件。/);
   expect((await storageGet(sw, 'local', 'done')).done).toEqual({
     Aaa11111: 1_700_000_000_000, Bbb22222: 1_800_000_000_000, Ccc33333: 1,
   });
 
   // 違う形のファイルは読み込まない
-  await importPage.setInputFiles('#file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"other"}') });
-  await expect(importPage.locator('#preview')).toHaveText(/済みの記録のファイルではありません/);
-  await expect(importPage.locator('#go')).toBeDisabled();
+  await options.setInputFiles('#file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"other"}') });
+  await expect(options.locator('#preview')).toHaveText(/済みの記録のファイルではありません/);
+  await expect(options.locator('#go')).toBeDisabled();
+
+  // 記録を消す（2 回押す）
+  await options.click('#clearDone');
+  await options.click('#clearDone');
+  await expect(options.locator('#doneDesc')).toHaveText(/^0 件。/);
+  expect((await storageGet(sw, 'local', 'done')).done).toBeUndefined();
 });
 
-test('ポップアップ: たたんだ欄の開き具合を覚えている', async ({ context, extensionId }) => {
+test('設定の画面: 履歴の保存期間を変えると、開いているポップアップの履歴も合わせる', async ({ context, sw, extensionId }) => {
+  const day = 86_400_000;
+  await storageSet(sw, 'local', { log: [
+    { url: 'https://gofile.io/d/New11111', contentId: 'New11111', title: 'New · Gofile', reason: 'duplicate', at: Date.now() - day / 2 },
+    { url: 'https://gofile.io/d/Old11111', contentId: 'Old11111', title: 'Old · Gofile', reason: 'duplicate', at: Date.now() - 2 * day },
+  ] });
+  const popup = await openPopup(context, extensionId);
+  await expect(popup.locator('#log li.item')).toHaveCount(2);
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  await expect(options.locator('#retentionDays')).toHaveValue('7');
+  await options.selectOption('#retentionDays', '1');
+  await expect(popup.locator('#log li.item')).toHaveCount(1);
+  expect((await storageGet(sw, 'sync', 'retentionDays')).retentionDays).toBe(1);
+});
+
+test('ポップアップ: たたんだ欄は一度に 1 つだけ開き、開き具合を覚えている', async ({ context, extensionId }) => {
   const popup = await openPopup(context, extensionId);
   await expect(popup.locator('#auto')).not.toHaveAttribute('open');
   await popup.click('#auto > summary');
@@ -187,6 +210,38 @@ test('ポップアップ: たたんだ欄の開き具合を覚えている', asy
   await popup.reload();
   await expect(popup.locator('#auto')).toHaveAttribute('open');
   await expect(popup.locator('#openBox')).not.toHaveAttribute('open');
+  // もう片方を開くと、開いていたほうは閉じる
+  await popup.click('#openBox > summary');
+  await expect(popup.locator('#auto')).not.toHaveAttribute('open');
+  await popup.waitForFunction(() => localStorage.getItem('open:auto') === '0' && localStorage.getItem('open:openBox') === '1');
+});
+
+// Chrome のポップアップは高さ 600px まで。超えると全体にスクロールが出て、下の操作が隠れる
+test('ポップアップ: どの欄を開いても高さが 600px に収まる', async ({ context, sw, extensionId }) => {
+  await storageSet(sw, 'local', { log: Array.from({ length: 30 }, (_, i) => ({
+    url: `https://gofile.io/d/Many${i}`, contentId: `Many${i}`, title: `Many ${i} · Gofile`, reason: 'notFound', at: Date.now() - i * 1000,
+  })) });
+  const popup = await context.newPage();
+  await popup.setViewportSize({ width: 380, height: 900 });
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(popup.locator('#log li.item')).toHaveCount(30);
+  const height = () => popup.evaluate(() => document.body.scrollHeight);
+  // 自動処理の欄が中でスクロールしているか
+  const autoScrolls = () => popup.evaluate(() => { const a = document.querySelector('#auto'); return a.scrollHeight > a.clientHeight; });
+  expect(await height()).toBeLessThanOrEqual(600);
+  await popup.click('#auto > summary');
+  expect(await height()).toBeLessThanOrEqual(600);
+  expect(await autoScrolls()).toBe(false); // ふだんは欄の中もスクロールせずに全部見える
+  // 再試行の中止とパスワード待ちのボタン、2 行の結果が出ている時（いちばん高い時）
+  await popup.evaluate(() => {
+    for (const id of ['retryGaveUp', 'gotoPassword']) { const b = document.getElementById(id); b.hidden = false; b.textContent = 'ボタン'; }
+    document.getElementById('result').textContent = '前回の整理（たった今）：重複 0 件・不存在 1 件を閉じました。確認できなかった 3 件はそのままです';
+  });
+  expect(await height()).toBeLessThanOrEqual(600);
+  await popup.click('#openBox > summary');
+  expect(await height()).toBeLessThanOrEqual(600);
+  await popup.click('#openBox > summary');
+  expect(await height()).toBeLessThanOrEqual(600);
 });
 
 test('ポップアップ: 「○分前」を書き換えても、↻ にあてたフォーカスが外れない', async ({ context, sw, extensionId }) => {

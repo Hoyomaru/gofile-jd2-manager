@@ -1,9 +1,10 @@
 import { browser } from 'wxt/browser';
 import { contentIdFromUrl, nameFromTitle, parseGofileList } from '@/utils/gofile';
 import {
-  DEFAULTS, RETRY_MAX, withinRetention, makeDoneExport, openResultText,
-  type DoneRecord, type LogEntry, type OpenListResult, type Progress, type ScanResult, type Settings, type Status,
+  DEFAULTS, RETRY_MAX, withinRetention, openResultText,
+  type LogEntry, type OpenListResult, type Progress, type ScanResult, type Settings, type Status,
 } from '@/utils/tab-cleaner';
+import { confirmTwice } from '@/utils/confirm-twice';
 
 type SwitchKey = 'autoNotFound' | 'autoDedupe' | 'autoRetry' | 'autoDone';
 const SWITCHES: SwitchKey[] = ['autoNotFound', 'autoDedupe', 'autoRetry', 'autoDone'];
@@ -50,9 +51,6 @@ async function refreshStatus(): Promise<void> {
   $('statSleep').textContent = String(st.sleeping);
   $('statDup').parentElement?.classList.toggle('warn', st.duplicates > 0);
   $('statRetry').textContent = String(st.retrying);
-  $('doneDesc').textContent = `${st.doneCount} 件。消すと、前に送ったものも閉じなくなります`;
-  button('clearDone').disabled = !st.doneCount;
-  button('exportDone').disabled = !st.doneCount;
   const again = button('retryGaveUp');
   again.hidden = !st.gaveUp;
   again.textContent = `再試行を中止した ${st.gaveUp} タブをもう一度試す`;
@@ -196,28 +194,7 @@ const reopen = (entries: LogEntry[], focus: boolean) =>
 const SWITCH_LABELS: Record<SwitchKey, string> = { autoNotFound: '不存在', autoDedupe: '重複', autoRetry: '再試行', autoDone: '済み' };
 function renderAutoSummary(): void {
   const on = SWITCHES.filter((k) => $<HTMLInputElement>(k).checked).map((k) => SWITCH_LABELS[k]);
-  const days = retentionDays > 0 ? `履歴 ${retentionDays}日` : '履歴 無期限';
-  $('autoSummary').textContent = `${on.length ? on.join('・') + ' オン' : 'すべてオフ'} ・ ${days}`;
-}
-
-// ---- 2回押して確定するボタン（共通の決まりごと） ----
-// 1回目でボタンの文字が data-confirm に変わり、4秒以内にもう一度押すと実行する
-function confirmTwice(btn: HTMLButtonElement, action: () => void): void {
-  const label = btn.textContent;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const reset = () => {
-    if (timer) clearTimeout(timer);
-    timer = null;
-    btn.textContent = label;
-    btn.classList.remove('armed');
-  };
-  btn.addEventListener('click', () => {
-    if (timer) { reset(); action(); return; }
-    btn.textContent = btn.dataset.confirm ?? label;
-    btn.classList.add('armed');
-    timer = setTimeout(reset, 4000);
-  });
-  btn.addEventListener('blur', () => { if (timer) reset(); });
+  $('autoSummary').textContent = on.length ? `${on.join('・')} オン` : 'すべてオフ';
 }
 
 // ---- 初期化 ----
@@ -233,18 +210,9 @@ async function init(): Promise<void> {
       renderAutoSummary();
     });
   }
+  // 保存期間は設定の画面で変える。ここでは期限切れの履歴を表示から外すのに使う
   retentionDays = Number(s.retentionDays);
-  const retention = $<HTMLSelectElement>('retentionDays');
-  retention.value = String(retentionDays);
   renderAutoSummary();
-  retention.addEventListener('change', async () => {
-    retentionDays = Number(retention.value);
-    renderAutoSummary();
-    await browser.storage.sync.set({ retentionDays }); // background が期限切れを削除する
-    const d = (await browser.storage.local.get('log')) as { log?: LogEntry[] };
-    setLog(d.log || []);
-    renderLog();
-  });
 
   const data = (await browser.storage.local.get(['log', 'lastScan'])) as { log?: LogEntry[]; lastScan?: ScanResult };
   setLog(data.log || []);
@@ -253,12 +221,18 @@ async function init(): Promise<void> {
   refreshStatus();
 
   // 自動クローズや整理で履歴が変わった時、再試行の状況が変わった時に表示を更新
-  browser.storage.onChanged.addListener((changes, area) => {
+  browser.storage.onChanged.addListener(async (changes, area) => {
     if (area === 'session' && (changes.retry || changes.password)) { refreshStatus(); return; }
+    if (area === 'sync' && changes.retentionDays) {
+      retentionDays = Number(changes.retentionDays.newValue ?? DEFAULTS.retentionDays);
+      const d = (await browser.storage.local.get('log')) as { log?: LogEntry[] };
+      setLog(d.log || []);
+      renderLog();
+      return;
+    }
     if (area !== 'local') return;
     if (changes.log) { setLog((changes.log.newValue as LogEntry[] | undefined) || []); renderLog(); refreshStatus(); }
     if (changes.lastScan) showResult(changes.lastScan.newValue as ScanResult | undefined);
-    if (changes.done) refreshStatus();
   });
 
   browser.runtime.onMessage.addListener((msg: { type?: string; scan?: Progress | null; reopen?: Progress | null }) => {
@@ -273,16 +247,23 @@ async function init(): Promise<void> {
   }, 30_000);
 }
 
-// ---- たたんだ欄の開き具合を覚える（ポップアップを開き直しても同じ形で出す）----
+// ---- たたんだ欄（自動処理・URL をまとめて開く）----
+// ポップアップの高さ（最大 600px）に収めるため、開くのは一度に 1 つだけにする（片方を開くともう片方を閉じる）。
+// 開いている間は履歴を隠す（style.css）。開き具合は覚えておき、ポップアップを開き直しても同じ形で出す。
 // 覚えておけなくても（プライベートウィンドウなど）動きは変わらないので、失敗は無視する
-for (const id of ['auto', 'openBox']) {
+const PANELS = ['auto', 'openBox'];
+for (const id of PANELS) {
   const box = $<HTMLDetailsElement>(id);
   const key = `open:${id}`;
-  try { box.open = localStorage.getItem(key) === '1'; } catch { /* 覚えていない形で出す */ }
   box.addEventListener('toggle', () => {
+    if (box.open) for (const other of PANELS) if (other !== id) $<HTMLDetailsElement>(other).open = false;
     try { localStorage.setItem(key, box.open ? '1' : '0'); } catch { /* 覚えられなくてもよい */ }
   });
 }
+try {
+  const remembered = PANELS.find((id) => localStorage.getItem(`open:${id}`) === '1');
+  if (remembered) $<HTMLDetailsElement>(remembered).open = true;
+} catch { /* 覚えていない形で出す */ }
 
 document.querySelectorAll<HTMLButtonElement>('.chip').forEach((chip) => {
   chip.addEventListener('click', () => {
@@ -366,22 +347,12 @@ openGo.addEventListener('click', async () => {
 
 // 履歴の書き込みは background が 1 本の列で行うので、消すのも background に頼む（storage を直接書かない）
 confirmTwice(button('clear'), () => { browser.runtime.sendMessage({ type: 'clearLog' }).catch(() => {}); });
-confirmTwice(button('clearDone'), () => { browser.runtime.sendMessage({ type: 'clearDone' }).then(refreshStatus).catch(() => {}); });
 
-// ---- 済みの記録の書き出し・読み込み ----
-// 書き出しはここでファイルにして保存する（読むだけなので background を通さない）。
-// 読み込みはファイルを選ぶ間にポップアップが閉じることがあるので、読み込みの画面（import.html）をタブで開く
-button('exportDone').addEventListener('click', async () => {
-  const { done = {} } = (await browser.storage.local.get('done')) as { done?: DoneRecord };
-  const blob = new Blob([JSON.stringify(makeDoneExport(done), null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `gofile-tab-cleaner-done-${new Date().toLocaleDateString('sv-SE').replaceAll('-', '')}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-});
-button('importDone').addEventListener('click', () => {
-  browser.tabs.create({ url: browser.runtime.getURL('/import.html') }).catch(() => {});
-});
+// ---- 設定の画面 ----
+// 履歴の保存期間と、済みの記録の書き出し・読み込み・消去はタブで開く設定の画面にある
+// （ファイルを選ぶ間にポップアップが閉じることがあり、ポップアップの高さにも収まらないため）
+const openOptions = () => { browser.runtime.openOptionsPage().catch(() => {}); };
+button('openOptions').addEventListener('click', openOptions);
+button('moreSettings').addEventListener('click', openOptions);
 
 init();

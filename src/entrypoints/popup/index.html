@@ -9,6 +9,10 @@
   <header>
     <img src="/icons/icon32.png" alt="" width="20" height="20">
     <h1>Gofile Tab Cleaner</h1>
+    <button id="openOptions" class="icon-btn" title="設定（履歴の保存期間・ダウンロード済みの記録の書き出しと読み込み）" aria-label="設定を開く">
+      <!-- 歯車（Lucide の settings をもとにした形。ISC License） -->
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
   </header>
 
   <section class="stats" aria-label="今のタブの状況">
@@ -66,30 +70,10 @@
         </span>
         <input type="checkbox" class="switch" role="switch" id="autoDone">
       </label>
-      <div class="row static stack">
-        <span class="text">
-          <span class="title">ダウンロード済みの記録</span>
-          <span class="desc" id="doneDesc">–</span>
-        </span>
-        <div class="row-actions">
-          <button id="exportDone" class="btn ghost" title="記録をファイルに保存します（入れ直した時やほかのパソコンで読み込めます）">書き出す</button>
-          <button id="importDone" class="btn ghost" title="書き出したファイルを読み込む画面を、タブで開きます">読み込む</button>
-          <button id="clearDone" class="btn ghost danger-text" data-confirm="もう一度押すと消します">記録を消す</button>
-        </div>
-      </div>
-      <label class="row">
-        <span class="text">
-          <span class="title">履歴の保存期間</span>
-          <span class="desc">過ぎた「最近閉じたタブ」は自動で消えます</span>
-        </span>
-        <select id="retentionDays" class="select">
-          <option value="1">1日</option>
-          <option value="3">3日</option>
-          <option value="7">7日</option>
-          <option value="30">30日</option>
-          <option value="0">無期限</option>
-        </select>
-      </label>
+      <button id="moreSettings" class="row link-row">
+        <span class="text"><span class="title">履歴の保存期間・済みの記録</span></span>
+        <span class="link-hint">設定を開く</span>
+      </button>
     </div>
   </details>
 

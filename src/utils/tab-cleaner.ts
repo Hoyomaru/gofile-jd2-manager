@@ -52,7 +52,6 @@ export interface Status {
   gaveUp: number;
   password: number;
   passwordTabs: number[];
-  doneCount: number;
   scan: Progress | null;
   reopen: Progress | null;
 }

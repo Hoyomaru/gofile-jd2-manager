@@ -1,5 +1,5 @@
 // ビルドした manifest.json（.output/chrome-mv3）を確かめる。CI で npm run build のあとに動かす。
-// - 書いてあるファイルが出力にあるか（手動整理で注入する probe.js も）
+// - 書いてあるファイルが出力にあるか（手動整理で注入する probe.js、設定の画面も）
 // - version の形
 // - v で始まるタグの時は、タグと version がそろっているか
 // - 権限が増えていないか（増やす時は、README の「必要な権限」と一緒にここも直す）
@@ -13,11 +13,13 @@ const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
 const files = [
   m.background?.service_worker,
   m.action?.default_popup,
+  m.options_ui?.page,
   ...(m.content_scripts || []).flatMap((c) => [...(c.js || []), ...(c.css || [])]),
   ...Object.values(m.icons || {}),
   ...Object.values(m.action?.default_icon || {}),
   'probe.js',
 ].filter(Boolean);
+if (!m.options_ui?.page || !m.options_ui.open_in_tab) fail('設定の画面（options_ui、タブで開く）がありません');
 const missing = files.filter((f) => !fs.existsSync(path.join(dir, f)));
 if (missing.length) fail(`manifest.json にあるのに見つからないファイル: ${missing.join(', ')}`);
 
