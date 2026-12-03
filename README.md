@@ -148,21 +148,28 @@ npm run check       # 型チェック・単体テスト・E2E をまとめて
   - `npm run dev` と `.output/chrome-mv3` の分を両方オンにしておくと、どちらも同じ Gofile のタブを閉じようとします。使わないほうは `chrome://extensions` でオフにしてください
   - v0.7.2 まではリポジトリのフォルダをそのまま読み込めましたが、今はリポジトリの直下に `manifest.json` がないので、その読み込みは使えません。`.output/chrome-mv3` を読み込み直してください（別の拡張機能として扱われるので、記録は前の読み込みから引き継がれません）
 - ファイルの置き場所
-  - `src/entrypoints/background.ts`：service worker（自動・手動の整理、履歴、メッセージの受け口）
+  - `src/entrypoints/background.ts`：service worker の入り口（イベントの登録だけ）
+  - `src/background/`：service worker の処理を役割ごとに分けたもの
+    - `core.ts`：設定・タブの URL・処理の列（`enqueue`・`withLog`）
+    - `log.ts`：履歴と済みの記録の読み書き。`close.ts`：タブを閉じて履歴に残す・不存在の報告
+    - `dedupe.ts`：重複タブの整理。`done.ts`：ダウンロード済みの記録と、済みのタブを閉じる。`auto-clean.ts`：自動の整理をまとめて動かす
+    - `retry.ts`：Too many requests の再試行。`password.ts`：パスワード待ちの記録
+    - `open.ts`：履歴から開き直す・一覧のリンクをまとめて開く。`menu.ts`：右クリックメニュー
+    - `scan.ts`：手動の一括整理。`status.ts`：ポップアップの状況とアイコンのバッジ。`messages.ts`：メッセージの受け口
   - `src/entrypoints/content.ts`：Gofile のページで動く（不存在・Too many requests・パスワード待ちの検出、gofile-jd2 からの知らせ）
   - `src/entrypoints/probe.ts`：手動整理の時にタブへ入れてページを判定する（ビルドすると `probe.js`）
   - `src/entrypoints/popup/`：ポップアップ
   - `src/utils/gofile.ts`：Gofile の URL と画面の見分け方。`src/utils/tab-cleaner.ts`：設定の既定値・上限・storage の形
   - `src/public/icons/`：アイコン（そのまま出力にコピーされる）
   - `manifest.json` は `wxt.config.ts` とそれぞれの entrypoint から作られます（version は `package.json` から取ります）
-- background で chrome API を呼ぶ処理とリスナーの登録は、すべて `main()` の中に書きます（WXT はビルドの時に entrypoint のファイルを読み込むので、外に書いた処理はビルド中にも動いてしまいます）
+- background で chrome API を呼ぶ処理とリスナーの登録は、すべて `main()` の中に書きます（WXT はビルドの時に entrypoint のファイルを読み込むので、外に書いた処理はビルド中にも動いてしまいます）。`src/background/` のモジュールも、読み込んだだけでは chrome API を呼ばないようにしてください
 - Gofile の画面の文言が変わると不存在判定が動かなくなります。判定の決まり（URL・タイトル・見出し・Too many requests の文言・パスワード入力欄の目印）はすべて `src/utils/gofile.ts` にあるので、そこだけを直してください
   - 直す前に、`tests/gofile.test.ts` に今の Gofile の形の例を足しておくと、直したあとに前の形を壊していないかも確かめられます
 - テスト
   - `tests/gofile.test.ts`：URL・タイトル・画面の判定、URL の一覧の読み取り、共通の値
   - `tests/background.test.ts`：background を Node で動かすテスト。chrome API は `tests/fake-chrome.ts` の作り物（storage はメモリ、タブは配列）に置き換え、メッセージを送ってタブや storage がどう変わるかを見ます。background が使う chrome API を増やした時は、`fake-chrome.ts` にも足してください
   - `tests/e2e/`：ビルドした拡張機能を Playwright の Chromium に入れて動かすテスト。gofile.io への要求は作り物のページ（`tests/e2e/fake-gofile.mjs`）で返し、ほかの要求と名前解決は止めるので、外へは通信しません。初めて動かす時は `npx playwright install chromium` でブラウザを入れてください。`HEADED=1` を付けると画面を出して動かします
-  - 履歴（`log`）と済み（`done`）の読み書きは background の 1 本の列（`withLog`）でだけ行います。ポップアップからは storage に直接書かず、メッセージで background に頼みます（テストで見張っています）
+  - 履歴（`log`）と済み（`done`）の読み書きは background の 1 本の列（`withLog`）でだけ行い、書くのは `src/background/log.ts` と `done.ts` だけです。ポップアップからは storage に直接書かず、メッセージで background に頼みます（テストで見張っています）
 - GitHub に push すると、CI（`.github/workflows/ci.yml`）で型チェック・単体テスト（Node 24・26）・ビルド・manifest のチェック・E2E が走ります
 - リリース：`package.json` の version を上げてコミットし、同じ名前のタグ（例：`v0.8.0`）を付けて push すると、`.github/workflows/release.yml` が ZIP（`gofile-tab-cleaner-v<版>.zip`。中にはビルドした拡張機能のファイルだけが入ります）を作って「下書き」の Release に付けます。GitHub の画面で中身を確かめてから公開してください。手元で作るなら `npm run zip`（`.output/` にできます）
 - アイコン（`src/public/icons/`）は PowerShell のスクリプトで作りました。作り直す時は、履歴から `git restore --source=v0.5.0 tools/make-icons.ps1` で元の場所に戻し、`pwsh tools/make-icons.ps1` を実行して、できた `icons/` を `src/public/icons/` に移してください（Windows）。終わったら `tools/` は消してかまいません

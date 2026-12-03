@@ -1,4 +1,4 @@
-// background（src/entrypoints/background.ts）のテスト。chrome API は tests/fake-chrome.ts の作り物で置き換えて動かす。
+// background（入り口 src/entrypoints/background.ts と、処理を分けた src/background/）のテスト。chrome API は tests/fake-chrome.ts の作り物で置き換えて動かす。
 // 実行: npm test
 import { test, beforeEach } from 'vitest';
 import assert from 'node:assert/strict';
@@ -10,7 +10,12 @@ const chrome = createFakeChrome();
 // background は wxt/browser の browser を使う。読み込んだ時の globalThis.chrome を指すので、先に置く
 (globalThis as { chrome?: unknown }).chrome = chrome;
 const root = path.join(import.meta.dirname, '..');
-const BACKGROUND = path.join(root, 'src/entrypoints/background.ts');
+const BACKGROUND_DIR = path.join(root, 'src/background');
+// background のソース（入り口と src/background/ の全モジュール）
+const BACKGROUND = [
+  path.join(root, 'src/entrypoints/background.ts'),
+  ...fs.readdirSync(BACKGROUND_DIR).filter((f) => f.endsWith('.ts')).map((f) => path.join(BACKGROUND_DIR, f)),
+];
 const POPUP = path.join(root, 'src/entrypoints/popup/main.ts');
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -50,11 +55,20 @@ test('自動の済み整理: 済みのタブは閉じ、プロトタイプにあ
 });
 
 test('done は isDone で引く（`id in done`・`done[id]` で読まない）', () => {
-  for (const file of [BACKGROUND, POPUP]) {
+  for (const file of [...BACKGROUND, POPUP]) {
     const src = fs.readFileSync(file, 'utf8');
     assert.doesNotMatch(src, /\bin done\b/, file);
     assert.doesNotMatch(src, /\bdone\[[^\]]+\](?!\s*=[^=])/, file); // 書き込み（done[id] = …）だけは許す
   }
+});
+
+test('履歴（log）と済み（done）を書くのは log.ts・done.ts だけ（どちらも withLog の列に並べる）', () => {
+  const owners = ['log.ts', 'done.ts'].map((f) => path.join(BACKGROUND_DIR, f));
+  for (const file of BACKGROUND.filter((f) => !owners.includes(f))) {
+    const src = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(src, /storage\.local\.(set|remove)\(\s*(\{\s*)?['"]?(log|done)\b/, file);
+  }
+  for (const file of owners) assert.match(fs.readFileSync(file, 'utf8'), /withLog\(/, file);
 });
 
 // ---- 履歴を消す ----
