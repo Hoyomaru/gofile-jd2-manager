@@ -41,6 +41,8 @@ test('パスワード待ち: 数えてバッジとポップアップのボタン
   const page = await openGofile(context, 'Pw111111');
   await expect.poll(async () => Object.values((await storageGet(sw, 'session', 'password')).password ?? {})).toEqual(['Pw111111']);
   await expect.poll(() => badgeText(sw)).toBe('1');
+  expect(await sw.evaluate(() => chrome.action.getTitle({})))
+    .toBe('Gofile Tab Cleaner\n手を付けたほうがいいタブ：パスワード待ち 1');
 
   const popup = await openPopup(context, extensionId);
   await expect(popup.locator('#gotoPassword')).toBeVisible();
@@ -139,7 +141,64 @@ test('右クリック: ページの Gofile リンクをまとめて開く（ほ�
   const tab = (await allTabs(sw)).find((t) => t.url === 'https://gofile.io/d/Links111');
   const r = await sw.evaluate((tabId) => self.handleMenuClick({ menuItemId: 'openGofileLinks', frameId: 0 }, { id: tabId }), tab.id);
   expect(r).toMatchObject({ opened: 2, skipped: { open: 0, notFound: 0, done: 0 } });
+  // 結果は右クリックしたページの右下に出す
+  await expect(page.locator('#gofile-tab-cleaner-toast [role=status]')).toHaveText('Gofile Tab Cleaner：2 件を順に開きます');
   await expect.poll(() => gofileTabUrls(sw), { timeout: 10_000 }).toEqual([
     'https://gofile.io/d/Link1111', 'https://gofile.io/d/Link2222#file=abc-123', 'https://gofile.io/d/Links111',
   ]);
+});
+
+test('ポップアップ: 済みの記録を書き出し、読み込みの画面で別のプロファイルに足せる', async ({ context, sw, extensionId }) => {
+  await storageSet(sw, 'local', { done: { Aaa11111: 1_700_000_000_000, Bbb22222: 1_700_000_000_500 } });
+  const popup = await openPopup(context, extensionId);
+  await popup.click('#auto > summary');
+  await expect(popup.locator('#doneDesc')).toHaveText(/^2 件。/);
+  const [download] = await Promise.all([popup.waitForEvent('download'), popup.click('#exportDone')]);
+  expect(download.suggestedFilename()).toMatch(/^gofile-tab-cleaner-done-\d{8}\.json$/);
+  const fs = await import('node:fs/promises');
+  const file = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
+  expect(file).toMatchObject({ format: 'gofile-tab-cleaner/done', version: 1, count: 2 });
+
+  // 別の環境のつもりで記録を入れ替え、書き出したファイルを読み込む
+  await storageSet(sw, 'local', { done: { Bbb22222: 1_800_000_000_000, Ccc33333: 1 } });
+  const [importPage] = await Promise.all([context.waitForEvent('page'), popup.click('#importDone')]);
+  await importPage.waitForLoadState();
+  expect(importPage.url()).toBe(`chrome-extension://${extensionId}/import.html`);
+  await importPage.setInputFiles('#file', { name: 'done.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(importPage.locator('#preview')).toHaveText('2 件の記録があります');
+  await importPage.click('#go');
+  await expect(importPage.locator('#result')).toHaveText('1 件を足し、0 件の時刻を新しくしました。記録は全部で 3 件です。');
+  expect((await storageGet(sw, 'local', 'done')).done).toEqual({
+    Aaa11111: 1_700_000_000_000, Bbb22222: 1_800_000_000_000, Ccc33333: 1,
+  });
+
+  // 違う形のファイルは読み込まない
+  await importPage.setInputFiles('#file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"other"}') });
+  await expect(importPage.locator('#preview')).toHaveText(/済みの記録のファイルではありません/);
+  await expect(importPage.locator('#go')).toBeDisabled();
+});
+
+test('ポップアップ: たたんだ欄の開き具合を覚えている', async ({ context, extensionId }) => {
+  const popup = await openPopup(context, extensionId);
+  await expect(popup.locator('#auto')).not.toHaveAttribute('open');
+  await popup.click('#auto > summary');
+  // 開いた時の toggle イベントで覚える（イベントは少しあとに届く）
+  await popup.waitForFunction(() => localStorage.getItem('open:auto') === '1');
+  await popup.reload();
+  await expect(popup.locator('#auto')).toHaveAttribute('open');
+  await expect(popup.locator('#openBox')).not.toHaveAttribute('open');
+});
+
+test('ポップアップ: 「○分前」を書き換えても、↻ にあてたフォーカスが外れない', async ({ context, sw, extensionId }) => {
+  await storageSet(sw, 'local', { log: [
+    { url: 'https://gofile.io/d/Time1111', contentId: 'Time1111', title: 'Time folder · Gofile', reason: 'duplicate', at: Date.now() - 2 * 60_000 },
+  ] });
+  const popup = await context.newPage();
+  await popup.clock.install();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(popup.locator('#log .meta')).toHaveText('Time1111 · 2分前');
+  await popup.locator('#log .reopen').focus();
+  await popup.clock.runFor(61_000);
+  await expect(popup.locator('#log .meta')).toHaveText('Time1111 · 3分前');
+  await expect(popup.locator('#log .reopen')).toBeFocused();
 });

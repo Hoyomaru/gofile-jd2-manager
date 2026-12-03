@@ -1,8 +1,8 @@
 import { browser } from 'wxt/browser';
 import { contentIdFromUrl, nameFromTitle, parseGofileList } from '@/utils/gofile';
 import {
-  DEFAULTS, RETRY_MAX, withinRetention,
-  type LogEntry, type OpenListResult, type Progress, type ScanResult, type Settings, type Status,
+  DEFAULTS, RETRY_MAX, withinRetention, makeDoneExport, openResultText,
+  type DoneRecord, type LogEntry, type OpenListResult, type Progress, type ScanResult, type Settings, type Status,
 } from '@/utils/tab-cleaner';
 
 type SwitchKey = 'autoNotFound' | 'autoDedupe' | 'autoRetry' | 'autoDone';
@@ -52,6 +52,7 @@ async function refreshStatus(): Promise<void> {
   $('statRetry').textContent = String(st.retrying);
   $('doneDesc').textContent = `${st.doneCount} 件。消すと、前に送ったものも閉じなくなります`;
   button('clearDone').disabled = !st.doneCount;
+  button('exportDone').disabled = !st.doneCount;
   const again = button('retryGaveUp');
   again.hidden = !st.gaveUp;
   again.textContent = `再試行を中止した ${st.gaveUp} タブをもう一度試す`;
@@ -142,7 +143,10 @@ function renderLog(): void {
     nameEl.textContent = name || id;
     const meta = document.createElement('div');
     meta.className = 'meta';
-    meta.textContent = name ? `${id} · ${relTime(e.at)}` : relTime(e.at);
+    // 30 秒ごとに時刻の文字だけを書き換えられるよう、前に付ける文と時刻を持たせておく（refreshTimes）
+    meta.dataset.prefix = name ? `${id} · ` : '';
+    meta.dataset.at = String(e.at);
+    meta.textContent = meta.dataset.prefix + relTime(e.at);
     info.append(nameEl, meta);
 
     const btn = document.createElement('button');
@@ -159,6 +163,17 @@ function renderLog(): void {
 }
 
 const visibleEntries = () => (filter === 'all' ? log : log.filter((e) => e.reason === filter));
+
+// 「○分前」の表示を新しくする。一覧を作り直すと、↻ にあてていたフォーカスやスクロールが外れるので、
+// 保存期間を過ぎて外れる履歴がある時だけ作り直し、それ以外は時刻の文字だけを書き換える
+function refreshTimes(): void {
+  const before = log.length;
+  setLog(log);
+  if (log.length !== before) { renderLog(); return; }
+  for (const meta of document.querySelectorAll<HTMLElement>('#log .meta')) {
+    meta.textContent = (meta.dataset.prefix ?? '') + relTime(Number(meta.dataset.at));
+  }
+}
 
 // 開き直している間は、終わるまで「すべて開く」と ↻ を押せなくし、進み具合を表示する
 // （background は開き直しを1つずつしか受け付けない）
@@ -253,10 +268,20 @@ async function init(): Promise<void> {
 
   // 「○分前」の表示を更新
   setInterval(() => {
-    setLog(log);
-    renderLog();
+    refreshTimes();
     browser.storage.local.get('lastScan').then((d) => showResult((d as { lastScan?: ScanResult }).lastScan));
   }, 30_000);
+}
+
+// ---- たたんだ欄の開き具合を覚える（ポップアップを開き直しても同じ形で出す）----
+// 覚えておけなくても（プライベートウィンドウなど）動きは変わらないので、失敗は無視する
+for (const id of ['auto', 'openBox']) {
+  const box = $<HTMLDetailsElement>(id);
+  const key = `open:${id}`;
+  try { box.open = localStorage.getItem(key) === '1'; } catch { /* 覚えていない形で出す */ }
+  box.addEventListener('toggle', () => {
+    try { localStorage.setItem(key, box.open ? '1' : '0'); } catch { /* 覚えられなくてもよい */ }
+  });
 }
 
 document.querySelectorAll<HTMLButtonElement>('.chip').forEach((chip) => {
@@ -323,21 +348,6 @@ function renderOpenCount(): void {
     ? `${urls.length} 件${skipped ? `・読み取れない行 ${skipped}` : ''}`
     : '';
 }
-function showOpenResult(r: OpenListResult | null): void {
-  const out = $('openResult');
-  if (!r) { out.textContent = '開けませんでした（応答がありません）。拡張機能を再読み込みしてから、もう一度試してください。'; return; }
-  if ('busy' in r) { out.textContent = 'ほかのタブを開いている途中です。終わってからもう一度押してください。'; return; }
-  if ('error' in r) { out.textContent = `開けませんでした（${r.error}）。`; return; }
-  const skip = [
-    r.skipped.open && `開いている ${r.skipped.open}`,
-    r.skipped.notFound && `不存在 ${r.skipped.notFound}`,
-    r.skipped.done && `済み ${r.skipped.done}`,
-  ].filter(Boolean);
-  let text = r.opened ? `${r.opened} 件を順に開きます` : '開くものはありませんでした';
-  if (skip.length) text += `。飛ばした分：${skip.join('・')}`;
-  if (r.unreadable) text += `。読み取れなかった行 ${r.unreadable} 件`;
-  out.textContent = text;
-}
 openText.addEventListener('input', () => { $('openResult').textContent = ''; renderOpenCount(); });
 openGo.addEventListener('click', async () => {
   const text = openText.value;
@@ -350,12 +360,28 @@ openGo.addEventListener('click', async () => {
   }
   disarmOpen();
   const r = (await browser.runtime.sendMessage({ type: 'openList', text }).catch(() => null)) as OpenListResult | null;
-  showOpenResult(r);
+  $('openResult').textContent = openResultText(r);
   if (r && !('busy' in r) && !('error' in r)) { openText.value = ''; renderOpenCount(); }
 });
 
 // 履歴の書き込みは background が 1 本の列で行うので、消すのも background に頼む（storage を直接書かない）
 confirmTwice(button('clear'), () => { browser.runtime.sendMessage({ type: 'clearLog' }).catch(() => {}); });
 confirmTwice(button('clearDone'), () => { browser.runtime.sendMessage({ type: 'clearDone' }).then(refreshStatus).catch(() => {}); });
+
+// ---- 済みの記録の書き出し・読み込み ----
+// 書き出しはここでファイルにして保存する（読むだけなので background を通さない）。
+// 読み込みはファイルを選ぶ間にポップアップが閉じることがあるので、読み込みの画面（import.html）をタブで開く
+button('exportDone').addEventListener('click', async () => {
+  const { done = {} } = (await browser.storage.local.get('done')) as { done?: DoneRecord };
+  const blob = new Blob([JSON.stringify(makeDoneExport(done), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `gofile-tab-cleaner-done-${new Date().toLocaleDateString('sv-SE').replaceAll('-', '')}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+});
+button('importDone').addEventListener('click', () => {
+  browser.tabs.create({ url: browser.runtime.getURL('/import.html') }).catch(() => {});
+});
 
 init();

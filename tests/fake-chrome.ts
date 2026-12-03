@@ -134,6 +134,8 @@ export function createFakeChrome() {
       session: storageArea('session', onChanged),
     },
     runtime: {
+      id: 'test-extension-id',
+      getURL: (p: string) => `chrome-extension://test-extension-id/${p.replace(/^\//, '')}`,
       onMessage: event(),
       onInstalled: event(),
       onStartup: event(),
@@ -152,7 +154,13 @@ export function createFakeChrome() {
       removeAll: (cb?: () => void) => cb?.(),
       create: (_: unknown, cb?: () => void) => cb?.(),
     },
-    action: { setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {} },
+    action: {
+      // 最後に設定したバッジの文字とツールチップ
+      badge: { text: '', title: '' },
+      setBadgeBackgroundColor: async () => {},
+      async setBadgeText({ text }: { text: string }) { chrome.action.badge.text = text; },
+      async setTitle({ title }: { title: string }) { chrome.action.badge.title = title; },
+    },
   };
   return chrome;
 }

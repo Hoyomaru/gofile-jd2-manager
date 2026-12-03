@@ -87,9 +87,11 @@ test('clearLog: 書き込み中の履歴があっても、消したものが戻�
   assert.deepEqual(chrome.storage.local.data.log, []);
 });
 
-test('ポップアップは storage.local に書かない（履歴や済みの書き込みは background に頼む）', () => {
-  const src = fs.readFileSync(POPUP, 'utf8');
-  assert.doesNotMatch(src, /storage\.local\.(set|remove|clear)\b/);
+test('ポップアップと読み込みの画面は storage.local に書かない（履歴や済みの書き込みは background に頼む）', () => {
+  for (const file of [POPUP, path.join(root, 'src/entrypoints/import/main.ts')]) {
+    const src = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(src, /storage\.local\.(set|remove|clear)\b/, file);
+  }
 });
 
 // ---- パスワード待ち ----
@@ -124,4 +126,90 @@ test('パスワード待ち: 読み込み直してもまだ待っていれば、
   await sendMessage(chrome, { type: 'password', contentId: 'Pw1111' }, { tab: { id: 7 } });
   await sleep(50);
   assert.deepEqual(chrome.storage.session.data.password, { 7: 'Pw1111' });
+});
+
+// ---- バッジ ----
+// タブが変わるたびに数え直すので、数えるのに要らない済みの記録（最大 2 万件）は読まない
+
+test('バッジ: 数え直す時に済みの記録（done）を読まない', async () => {
+  chrome.storage.local.data.done = { Real11: Date.now() };
+  chrome._state.tabs.push(gofileTab(1, 'Aaa111'), gofileTab(2, 'Aaa111', { pinned: true }));
+  const read: unknown[] = [];
+  chrome.storage.local.hooks.beforeGet = async (keys) => { read.push(keys); };
+  chrome.tabs.onUpdated.emit(1, { status: 'complete' }, chrome._state.tabs[0]);
+  await sleep(400);
+  assert.equal(chrome.action.badge.text, '1');
+  assert.ok(!read.some((k) => k === 'done' || (Array.isArray(k) && k.includes('done'))), JSON.stringify(read));
+});
+
+test('バッジ: ツールチップに数の内訳を出し、0 なら名前だけにする', async () => {
+  chrome._state.tabs.push(gofileTab(1, 'Aaa111'), gofileTab(2, 'Aaa111'), gofileTab(7, 'Pw1111'));
+  await sendMessage(chrome, { type: 'password', contentId: 'Pw1111' }, { tab: { id: 7 } });
+  await sleep(400);
+  assert.equal(chrome.action.badge.text, '2');
+  assert.equal(chrome.action.badge.title, 'Gofile Tab Cleaner\n手を付けたほうがいいタブ：重複 1・パスワード待ち 1');
+
+  chrome._state.tabs.length = 0;
+  chrome.tabs.onRemoved.emit(1, {});
+  await sleep(400);
+  assert.equal(chrome.action.badge.text, '');
+  assert.equal(chrome.action.badge.title, 'Gofile Tab Cleaner');
+});
+
+// ---- 済みの記録の読み込み ----
+const extensionPage = { url: 'chrome-extension://test-extension-id/import.html', tab: { id: 50 } };
+
+test('importDone: 新しい時刻を残して合わせ、増えた数を返す', async () => {
+  chrome.storage.local.data.done = { Aaa111: 5, Bbb222: 5 };
+  const r = await sendMessage(chrome, { type: 'importDone', done: { Bbb222: 9, Ccc333: 1, Aaa111: 1 } }, extensionPage);
+  assert.deepEqual(r, { added: 1, updated: 1, total: 3 });
+  assert.deepEqual(chrome.storage.local.data.done, { Aaa111: 5, Bbb222: 9, Ccc333: 1 });
+});
+
+test('importDone: 拡張機能のページ以外（Gofile のページの content script など）からは受け付けない', async () => {
+  chrome.storage.local.data.done = { Aaa111: 5 };
+  const r = await sendMessage(chrome, { type: 'importDone', done: { Evil11: 1 } },
+    { url: 'https://gofile.io/d/Aaa111', tab: { id: 3 } });
+  assert.equal(r, undefined);
+  assert.deepEqual(chrome.storage.local.data.done, { Aaa111: 5 });
+});
+
+test('importDone: 形の違う記録は合わせない', async () => {
+  chrome.storage.local.data.done = { Aaa111: 5 };
+  const r = await sendMessage(chrome, { type: 'importDone', done: { 'bad-id': 1, Ok1111: 'x' } }, extensionPage);
+  assert.deepEqual(r, { added: 0, updated: 0, total: 1, invalid: 2 });
+  assert.deepEqual(chrome.storage.local.data.done, { Aaa111: 5 });
+});
+
+// ---- 右クリックで開いた結果の知らせ ----
+test('右クリック: 開いた結果を、右クリックしたページに知らせる', async () => {
+  chrome._state.tabs.push(gofileTab(5, 'Page11'));
+  const calls: { target: unknown; args?: unknown[] }[] = [];
+  chrome._state.executeScript = async (opts) => { calls.push(opts as { target: unknown; args?: unknown[] }); return [{ result: null }]; };
+  const r = await globalThis.handleMenuClick(
+    { menuItemId: 'openGofileLinks', linkUrl: 'https://gofile.io/d/Page11', frameId: 0, editable: false, pageUrl: '' },
+    { id: 5 } as Parameters<typeof globalThis.handleMenuClick>[1],
+  );
+  assert.deepEqual(r, { opened: 0, skipped: { open: 1, notFound: 0, done: 0 }, unreadable: 0 });
+  await sleep(50);
+  const toast = calls.find((c) => Array.isArray(c.args));
+  assert.deepEqual(toast?.target, { tabId: 5 });
+  assert.deepEqual(toast?.args, ['開くものはありませんでした。飛ばした分：開いている 1']);
+});
+
+test('右クリック: Gofile のリンクが見つからなければ、そう知らせる', async () => {
+  chrome._state.tabs.push(gofileTab(5, 'Page11'));
+  const calls: { args?: unknown[] }[] = [];
+  chrome._state.executeScript = async (opts) => {
+    const o = opts as { args?: unknown[] };
+    calls.push(o);
+    return [{ result: o.args ? null : 'https://example.com/\nただの文' }];
+  };
+  const r = await globalThis.handleMenuClick(
+    { menuItemId: 'openGofileLinks', frameId: 0, editable: false, pageUrl: '' },
+    { id: 5 } as Parameters<typeof globalThis.handleMenuClick>[1],
+  );
+  assert.deepEqual(r, { opened: 0, skipped: { open: 0, notFound: 0, done: 0 }, unreadable: 2 });
+  await sleep(50);
+  assert.deepEqual(calls.find((c) => c.args)?.args, ['Gofile のリンクは見つかりませんでした']);
 });
