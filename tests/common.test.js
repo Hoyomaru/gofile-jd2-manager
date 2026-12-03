@@ -106,6 +106,39 @@ test('parseGofileList: bareIds: false なら ID だけの行は拾わない', ()
   assert.equal(r.skipped, 1);
 });
 
+test('parseGofileList: 末尾の / やクエリの後ろに区切り文字で続けた URL も拾う', () => {
+  for (const [label, text] of [
+    ['/ と ,', 'https://gofile.io/d/Aaa111/,https://gofile.io/d/Bbb222'],
+    ['クエリと 、', 'https://gofile.io/d/Aaa111?x=1、https://gofile.io/d/Bbb222'],
+    ['/ と 、', 'https://gofile.io/d/Aaa111/、https://gofile.io/d/Bbb222'],
+    ['/ と https:// なし', 'https://gofile.io/d/Aaa111/,gofile.io/d/Bbb222'],
+    ['クエリと全角スペース', 'https://gofile.io/d/Aaa111?x=1　https://gofile.io/d/Bbb222'],
+  ]) {
+    assert.deepEqual(gofile.parseGofileList(text).urls, ['https://gofile.io/d/Aaa111', 'https://gofile.io/d/Bbb222'], label);
+  }
+  // クエリの後ろの #file= は今までどおり残す
+  assert.deepEqual(gofile.parseGofileList('https://gofile.io/d/Aaa111?x=1#file=f-1').urls, ['https://gofile.io/d/Aaa111#file=f-1']);
+});
+
+test('parseGofileList: スキームとホスト名の大文字小文字は問わない（ID とパスは区別する）', () => {
+  const r = gofile.parseGofileList(['Gofile.io/d/Aaa111', 'HTTPS://GOFILE.IO/d/Bbb222', 'https://Www.Gofile.io/d/Ccc333'].join('\n'));
+  assert.deepEqual(r.urls, ['https://gofile.io/d/Aaa111', 'https://gofile.io/d/Bbb222', 'https://gofile.io/d/Ccc333']);
+  // パスの /d/ は contentIdFromUrl と同じく小文字だけ
+  assert.deepEqual(gofile.parseGofileList('https://gofile.io/D/Aaa111').urls, []);
+});
+
+test('parseGofileList: 出す URL はどれも contentIdFromUrl で読める', () => {
+  const text = [
+    'https://gofile.io/d/Aaa111/,https://gofile.io/d/Bbb222',
+    'HTTPS://GOFILE.IO/d/Ccc333?x=1#file=f-1',
+    'Ddd444',
+    '文中 gofile.io/d/Eee555。',
+  ].join('\n');
+  const { urls } = gofile.parseGofileList(text);
+  assert.equal(urls.length, 5);
+  for (const u of urls) assert.ok(gofile.contentIdFromUrl(u), u);
+});
+
 test('parseGofileList: 空・null でも落ちない', () => {
   assert.deepEqual(gofile.parseGofileList(''), { urls: [], skipped: 0 });
   assert.deepEqual(gofile.parseGofileList(null), { urls: [], skipped: 0 });
