@@ -1,0 +1,44 @@
+# v で始まるタグ（例: v0.8.0）を push した時に、リリース用の ZIP を作って「下書き」の Release に付ける。
+# 公開（下書きを外す）は GitHub の画面で中身を確かめてから手で行う。
+# 同じタグの Release がもう公開されている時は、書き換えずに止める
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+          cache: npm
+      - name: 依存を入れる
+        run: npm ci
+      - name: 型チェック
+        run: npm run typecheck
+      - name: 単体テスト
+        run: npm test
+      - name: ZIP を作る
+        run: npm run zip
+      - name: manifest.json（タグと版がそろっているか）
+        run: node scripts/check-manifest.mjs
+      - name: 下書きの Release に付ける
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          zip=".output/gofile-tab-cleaner-${TAG}.zip"
+          test -f "$zip" || { echo "::error::$zip がありません"; exit 1; }
+          draft=$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || echo none)
+          case "$draft" in
+            none)  gh release create "$TAG" "$zip" --draft --title "$TAG" --generate-notes ;;
+            true)  gh release upload "$TAG" "$zip" --clobber ;;
+            *)     echo "::error::$TAG の Release はもう公開されています。書き換えません"; exit 1 ;;
+          esac
