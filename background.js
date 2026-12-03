@@ -1,7 +1,7 @@
 import './common.js'; // globalThis.gofile と globalThis.tabCleaner を用意する
 
 const { contentIdFromUrl, isLoadingTitle, isNotFoundTitle, parseGofileList } = globalThis.gofile;
-const { DEFAULTS, DONE_MAX, RETRY_MAX, withinRetention } = globalThis.tabCleaner;
+const { DEFAULTS, DONE_MAX, RETRY_MAX, withinRetention, isDone } = globalThis.tabCleaner;
 
 // 一括整理で数百タブを閉じても取り消せるよう多めに残す（古いものは保存期間で消える）
 const LOG_MAX = 500;
@@ -176,7 +176,7 @@ async function closeDone(onlyIds = null) {
   let closed = 0;
   for (const t of await chrome.tabs.query({})) {
     const id = contentIdFromUrl(tabUrl(t));
-    if (!id || !(id in done) || (onlyIds && !onlyIds.has(id))) continue;
+    if (!id || !isDone(done, id) || (onlyIds && !onlyIds.has(id))) continue;
     if (t.pinned || allowedTabs.has(t.id)) continue;
     if (await openedFromHistory(t)) {
       await allowDone(t.id); // このタブを開いている間は、もう聞かない
@@ -315,7 +315,7 @@ async function openList(text, { bareIds = true } = {}) {
     const id = contentIdFromUrl(url);
     if (open.has(id)) skipped.open++;
     else if (notFound.has(id)) skipped.notFound++;
-    else if (id in done) skipped.done++;
+    else if (isDone(done, id)) skipped.done++;
     else { toOpen.push(url); open.add(id); }
   }
   if (toOpen.length) {

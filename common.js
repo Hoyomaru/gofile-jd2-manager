@@ -102,5 +102,10 @@ globalThis.tabCleaner = (() => {
   const withinRetention = (log, days) =>
     days > 0 ? log.filter((e) => e.at >= Date.now() - days * DAY) : log;
 
-  return { DEFAULTS, DONE_MAX, RETRY_MAX, withinRetention };
+  // 「ダウンロード済み」の記録（storage.local の done = { contentId: 時刻 }）にその contentId があるか。
+  // done は普通のオブジェクトなので、`id in done` や `done[id]` で引くと constructor・toString など
+  // Object のプロトタイプにある名前も「ある」になる。done を引く時は必ずこれを使う
+  const isDone = (done, id) => !!done && Object.hasOwn(done, id);
+
+  return { DEFAULTS, DONE_MAX, RETRY_MAX, withinRetention, isDone };
 })();
