@@ -39,9 +39,22 @@ globalThis.gofile = (() => {
   // 行全体が ID だけの行を受け付ける。https:// がない時は、前が文字・点・スラッシュでないものだけ（notgofile.io を拾わない）。
   // ID だけの行は 5 文字以上で数字を含むものに限る（「Download」「Mirror」のような単語を ID と取り違えないため）。
   // bareIds: false なら ID だけの行は受け付けない（右クリックで拾った文章など、利用者が並べた一覧でない時）。
+  // スキームとホスト名は大文字小文字を問わない（Gofile.io・HTTPS://GOFILE.IO も読む）。パスの /d/ と ID は
+  // contentIdFromUrl と同じく区別する。
+  // ID の後ろの / やクエリは読み飛ばすが、ASCII の URL の文字だけにし、次の URL が始まる所で止める
+  // （「…/d/A/,https://…/d/B」「…?x=1、gofile.io/d/B」の B を飲み込まないため）。
   // クエリは捨て、#file= だけ残す。同じ URL は 1 つにまとめる。
   // 戻り値: { urls, skipped }。skipped = 空行以外で URL を 1 つも読み取れなかった行の数
-  const URL_RE = /(?:https?:\/\/|(?<![\w./-]))(?:www\.)?gofile\.io\/d\/([A-Za-z0-9]+)(?:[/?][^\s#]*)?(#file=[A-Za-z0-9-]+)?/g;
+  const anyCase = (s) => s.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
+  const SCHEME = `${anyCase('http')}[sS]?:\\/\\/`;
+  const HOST = `(?:${anyCase('www')}\\.)?${anyCase('gofile')}\\.${anyCase('io')}`;
+  const URL_START = `${SCHEME}|${HOST}\\/d\\/`;
+  const URL_RE = new RegExp(
+    `(?:${SCHEME}|(?<![\\w./-]))${HOST}\\/d\\/([A-Za-z0-9]+)` +
+    `(?:[/?](?:(?!${URL_START})[!-"$-~])*)?` + // 0x21〜0x7E のうち # 以外
+    '(#file=[A-Za-z0-9-]+)?',
+    'g',
+  );
   function parseGofileList(text, { bareIds = true } = {}) {
     const urls = [];
     let skipped = 0;
