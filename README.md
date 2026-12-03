@@ -144,9 +144,9 @@ npm run check       # 型チェック・単体テスト・E2E をまとめて
 
   - `npm run dev` はブラウザを自動では開きません（web-ext を入れていないため）。最初の 1 回は自分で読み込んでください
   - 読み込むフォルダが変わると Chrome は別の拡張機能として扱うので、設定・履歴・済みの記録はフォルダごとに別です（`chrome-mv3` と `chrome-mv3-dev` も別）
-  - `.output/` は `npm run build`・`npm run e2e` のたびに作り直され、その間は拡張機能が動きません。普段使う分は、リリースの ZIP を別のフォルダに展開して読み込んでください
-  - 普段使う分と開発中の分を両方オンにしておくと、どちらも同じ Gofile のタブを閉じようとします。使わないほうは `chrome://extensions` でオフにしてください
-  - v0.7.2 まではリポジトリのフォルダをそのまま読み込めましたが、今はリポジトリの直下に `manifest.json` がないので、その読み込みは使えません
+  - 普段使う分も `.output/chrome-mv3` から読み込んでかまいません。更新は `git pull` → `npm ci`（依存が変わった時だけ）→ `npm run build` → ↻ です。フォルダの場所は変わらないので、記録はそのまま残ります（build の数秒だけ拡張機能が動かなくなります）
+  - `npm run dev` と `.output/chrome-mv3` の分を両方オンにしておくと、どちらも同じ Gofile のタブを閉じようとします。使わないほうは `chrome://extensions` でオフにしてください
+  - v0.7.2 まではリポジトリのフォルダをそのまま読み込めましたが、今はリポジトリの直下に `manifest.json` がないので、その読み込みは使えません。`.output/chrome-mv3` を読み込み直してください（別の拡張機能として扱われるので、記録は前の読み込みから引き継がれません）
 - ファイルの置き場所
   - `src/entrypoints/background.ts`：service worker（自動・手動の整理、履歴、メッセージの受け口）
   - `src/entrypoints/content.ts`：Gofile のページで動く（不存在・Too many requests・パスワード待ちの検出、gofile-jd2 からの知らせ）
