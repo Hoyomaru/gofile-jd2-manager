@@ -213,3 +213,41 @@ test('isDone: 自分のキーだけを見て、プロトタイプにある名前
   }
   assert.equal(tabCleaner.isDone(undefined, 'AbC123'), false);
 });
+
+// ---- まとめて開いた結果の文（ポップアップと右クリックの知らせで同じものを使う）----
+test('openResultText: 開いた数・飛ばした数・読めなかった行を 1 文にする', () => {
+  assert.equal(tabCleaner.openResultText({ opened: 2, skipped: { open: 1, notFound: 0, done: 3 }, unreadable: 1 }),
+    '2 件を順に開きます。飛ばした分：開いている 1・済み 3。読み取れなかった行 1 件');
+  assert.equal(tabCleaner.openResultText({ opened: 0, skipped: { open: 0, notFound: 2, done: 0 }, unreadable: 0 }),
+    '開くものはありませんでした。飛ばした分：不存在 2');
+  assert.equal(tabCleaner.openResultText({ busy: true }), 'ほかのタブを開いている途中です。終わってからもう一度押してください。');
+  assert.equal(tabCleaner.openResultText({ error: 'x' }), '開けませんでした（x）。');
+  assert.match(tabCleaner.openResultText(null), /応答がありません/);
+});
+
+// ---- 済みの記録の書き出し・読み込み ----
+test('済みの記録: 書き出した形をそのまま読み込める', () => {
+  const done = { AbC123: 1_700_000_000_000, Xyz789: 1_700_000_000_500 };
+  const file = JSON.parse(JSON.stringify(tabCleaner.makeDoneExport(done, 1_800_000_000_000)));
+  assert.equal(file.format, 'gofile-tab-cleaner/done');
+  assert.equal(file.count, 2);
+  assert.deepEqual(tabCleaner.parseDoneExport(file), { done, invalid: 0 });
+  // 中身だけの形（{ contentId: 時刻 }）も受け付ける
+  assert.deepEqual(tabCleaner.parseDoneExport(done), { done, invalid: 0 });
+});
+
+test('済みの記録: ID と時刻の形が違うものは数えて捨て、知らない形は null', () => {
+  const r = tabCleaner.parseDoneExport(JSON.parse(
+    '{"format":"gofile-tab-cleaner/done","version":1,"done":{"Ok1234":1,"bad-id":2,"__proto__":3,"NoTime1":"x","Neg111":-1}}',
+  ));
+  assert.deepEqual(r, { done: { Ok1234: 1 }, invalid: 4 });
+  assert.equal(Object.getPrototypeOf(r!.done), Object.prototype);
+  for (const v of [null, 1, 'x', [], { format: 'other/thing', done: {} }, { format: 'gofile-tab-cleaner/done', version: 2, done: {} }]) {
+    assert.equal(tabCleaner.parseDoneExport(v), null, JSON.stringify(v));
+  }
+});
+
+test('済みの記録: 合わせる時は新しい時刻を残し、上限を超えたら古いものから消す', () => {
+  const r = tabCleaner.mergeDone({ Aaa111: 5, Bbb222: 5 }, { Bbb222: 9, Ccc333: 1, Aaa111: 1 }, 2);
+  assert.deepEqual(r, { done: { Bbb222: 9, Aaa111: 5 }, added: 1, updated: 1 });
+});

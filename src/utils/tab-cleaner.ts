@@ -74,3 +74,73 @@ export const withinRetention = <T extends { at: number }>(log: T[], days: number
 // done は普通のオブジェクトなので、`id in done` や `done[id]` で引くと constructor・toString など
 // Object のプロトタイプにある名前も「ある」になる。done を引く時は必ずこれを使う
 export const isDone = (done: DoneRecord | null | undefined, id: string): boolean => !!done && Object.hasOwn(done, id);
+
+// まとめて開いた結果の文。ポップアップの「URL をまとめて開く」と、右クリックで開いた時のページへの知らせで使う
+export function openResultText(r: OpenListResult | null | undefined): string {
+  if (!r) return '開けませんでした（応答がありません）。拡張機能を再読み込みしてから、もう一度試してください。';
+  if ('busy' in r) return 'ほかのタブを開いている途中です。終わってからもう一度押してください。';
+  if ('error' in r) return `開けませんでした（${r.error}）。`;
+  const skip = [
+    r.skipped.open && `開いている ${r.skipped.open}`,
+    r.skipped.notFound && `不存在 ${r.skipped.notFound}`,
+    r.skipped.done && `済み ${r.skipped.done}`,
+  ].filter(Boolean);
+  let text = r.opened ? `${r.opened} 件を順に開きます` : '開くものはありませんでした';
+  if (skip.length) text += `。飛ばした分：${skip.join('・')}`;
+  if (r.unreadable) text += `。読み取れなかった行 ${r.unreadable} 件`;
+  return text;
+}
+
+// ---- 済みの記録の書き出し・読み込み ----
+// 拡張機能を入れ直したり、読み込むフォルダを移したりすると storage は空になるので、ファイルに書き出して持ち越す
+export const DONE_EXPORT_FORMAT = 'gofile-tab-cleaner/done';
+export interface DoneExport {
+  format: typeof DONE_EXPORT_FORMAT;
+  version: 1;
+  exportedAt: number;
+  count: number;
+  done: DoneRecord;
+}
+
+export const makeDoneExport = (done: DoneRecord, now = Date.now()): DoneExport =>
+  ({ format: DONE_EXPORT_FORMAT, version: 1, exportedAt: now, count: Object.keys(done).length, done });
+
+// 読み込んだ JSON から済みの記録を取り出す。書き出した形と、中身だけ（{ contentId: 時刻 }）の形を受け付ける。
+// ID（英数字）と時刻（正の数）の形が違うものは捨てて invalid に数える。どちらの形でもなければ null
+export function parseDoneExport(data: unknown): { done: DoneRecord; invalid: number } | null {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  let body: unknown = data;
+  if ('format' in data) {
+    const d = data as Partial<DoneExport>;
+    if (d.format !== DONE_EXPORT_FORMAT || d.version !== 1) return null;
+    body = d.done;
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const done: DoneRecord = {};
+  let invalid = 0;
+  for (const [id, at] of Object.entries(body)) {
+    if (/^[A-Za-z0-9]+$/.test(id) && typeof at === 'number' && Number.isFinite(at) && at > 0) done[id] = at;
+    else invalid++;
+  }
+  return { done, invalid };
+}
+
+// 新しい時刻を残して合わせ、max を超えたら古いものから消す。added・updated は消す前に数える
+export function mergeDone(current: DoneRecord, incoming: DoneRecord, max = DONE_MAX):
+  { done: DoneRecord; added: number; updated: number } {
+  const merged: DoneRecord = { ...current };
+  let added = 0;
+  let updated = 0;
+  for (const [id, at] of Object.entries(incoming)) {
+    if (!isDone(merged, id)) { merged[id] = at; added++; }
+    else if (at > merged[id]!) { merged[id] = at; updated++; }
+  }
+  return { done: capDone(merged, max), added, updated };
+}
+
+// 件数が max を超えたら、時刻の古いものから消す
+export function capDone(done: DoneRecord, max = DONE_MAX): DoneRecord {
+  const entries = Object.entries(done);
+  if (entries.length <= max) return done;
+  return Object.fromEntries(entries.sort((a, b) => b[1] - a[1]).slice(0, max));
+}

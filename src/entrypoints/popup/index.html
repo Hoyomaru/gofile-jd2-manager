@@ -66,12 +66,16 @@
         </span>
         <input type="checkbox" class="switch" role="switch" id="autoDone">
       </label>
-      <div class="row static">
+      <div class="row static stack">
         <span class="text">
           <span class="title">ダウンロード済みの記録</span>
           <span class="desc" id="doneDesc">–</span>
         </span>
-        <button id="clearDone" class="btn ghost danger-text" data-confirm="もう一度押すと消します">記録を消す</button>
+        <div class="row-actions">
+          <button id="exportDone" class="btn ghost" title="記録をファイルに保存します（入れ直した時やほかのパソコンで読み込めます）">書き出す</button>
+          <button id="importDone" class="btn ghost" title="書き出したファイルを読み込む画面を、タブで開きます">読み込む</button>
+          <button id="clearDone" class="btn ghost danger-text" data-confirm="もう一度押すと消します">記録を消す</button>
+        </div>
       </div>
       <label class="row">
         <span class="text">

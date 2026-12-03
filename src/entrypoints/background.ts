@@ -2,7 +2,7 @@ import { browser, type Browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { contentIdFromUrl, isLoadingTitle, isNotFoundTitle, parseGofileList, type ProbeResult } from '@/utils/gofile';
 import {
-  DEFAULTS, DONE_MAX, RETRY_MAX, withinRetention, isDone,
+  DEFAULTS, RETRY_MAX, withinRetention, isDone, capDone, mergeDone, openResultText, parseDoneExport,
   type CloseReason, type DoneRecord, type LogEntry, type OpenListResult, type Progress, type ScanResult,
   type Settings, type Status, type TooManyReply,
 } from '@/utils/tab-cleaner';
@@ -144,11 +144,18 @@ const markDone = (urls: string[], senderTabId: TabId | undefined) => withLog(asy
   const done = await getDone();
   const now = Date.now();
   for (const id of ids) done[id] = now;
-  let entries = Object.entries(done);
-  if (entries.length > DONE_MAX) {
-    entries = entries.sort((a, b) => b[1] - a[1]).slice(0, DONE_MAX);
-  }
-  await browser.storage.local.set({ done: Object.fromEntries(entries) });
+  await browser.storage.local.set({ done: capDone(done) });
+});
+
+// 書き出したファイルから読み込んだ済みの記録を合わせる（読み込みの画面から）。
+// 中身はここでも確かめる（ページを通さずに届いた形でも、壊れた記録を入れないように）
+const importDone = (data: unknown) => withLog(async () => {
+  const parsed = parseDoneExport(data);
+  if (!parsed) return { error: '済みの記録の形ではありません' };
+  const { done, added, updated } = mergeDone(await getDone(), parsed.done);
+  if (added || updated) await browser.storage.local.set({ done });
+  const total = Object.keys(done).length;
+  return parsed.invalid ? { added, updated, total, invalid: parsed.invalid } : { added, updated, total };
 });
 
 // 済みでも閉じないタブ（履歴から開き直したタブ・送ったタブ）。そのタブが開いている間だけ有効。
@@ -422,8 +429,48 @@ async function handleMenuClick(info: Browser.contextMenus.OnClickData, tab?: Tab
     text = res?.[0]?.result || '';
   }
   if (!text) text = info.selectionText || '';
-  if (!text) return undefined;
-  return openListWhenFree(text);
+  if (!text) {
+    if (tab?.id != null) showToast(tab.id, NO_LINKS);
+    return undefined;
+  }
+  const r = await openListWhenFree(text);
+  // 右クリックには結果を返す先がないので、右クリックしたページに出す（読めないページでは出さない）。
+  // 拾うのはページのリンクと文字なので、Gofile 以外のリンクなどを「読み取れなかった行」としては数えない
+  if (r && tab?.id != null) {
+    showToast(tab.id, !('opened' in r) ? openResultText(r)
+      : !r.opened && !hasSkipped(r) ? NO_LINKS
+      : openResultText({ ...r, unreadable: 0 }));
+  }
+  return r;
+}
+
+const NO_LINKS = 'Gofile のリンクは見つかりませんでした';
+const hasSkipped = (r: { skipped: Record<string, number> }) => Object.values(r.skipped).some(Boolean);
+
+// 右クリックしたページの右下に、結果を数秒だけ出す（activeTab で入れる。chrome:// などでは失敗するので出さない）
+function showToast(tabId: TabId, message: string): void {
+  browser.scripting.executeScript({ target: { tabId }, func: toastInPage, args: [message] }).catch(() => {});
+}
+
+// ページの中で動く（executeScript の func。外の変数を使わない）。
+// ページの CSS の影響を受けないよう shadow root の中に作り、前の知らせが残っていれば置き換える
+function toastInPage(message: string): void {
+  const ID = 'gofile-tab-cleaner-toast';
+  document.getElementById(ID)?.remove();
+  const host = document.createElement('div');
+  host.id = ID;
+  host.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;';
+  const root = host.attachShadow({ mode: 'open' });
+  const box = document.createElement('div');
+  box.setAttribute('role', 'status');
+  box.textContent = `Gofile Tab Cleaner：${message}`;
+  box.style.cssText = [
+    'max-width:360px', 'padding:10px 14px', 'border-radius:8px', 'font:13px/1.5 system-ui,sans-serif',
+    'color:#fff', 'background:#1d2228', 'box-shadow:0 2px 10px rgba(0,0,0,.3)',
+  ].join(';');
+  root.append(box);
+  document.documentElement.append(host);
+  setTimeout(() => host.remove(), 6000);
 }
 
 declare global {
@@ -567,8 +614,13 @@ async function scanAll(): Promise<ScanResult> {
   }
 }
 
-// 今開いている Gofile タブの状況
+// 今開いている Gofile タブの状況（ポップアップ用）
 async function getStatus(): Promise<Status> {
+  return { ...await getTabStatus(), doneCount: Object.keys(await getDone()).length };
+}
+
+// タブの状況だけ。バッジはタブが変わるたびに数えるので、済みの記録（最大 2 万件）は読まない
+async function getTabStatus(): Promise<Omit<Status, 'doneCount'>> {
   const tabs = (await browser.tabs.query({})).filter((t) => contentIdFromUrl(tabUrl(t)));
   // 閉じられる重複タブの数（ピン留めは閉じないので数えない）
   let duplicates = 0;
@@ -589,7 +641,6 @@ async function getStatus(): Promise<Status> {
     gaveUp: inRetry.filter((t) => retry[t.id!]!.gaveUp).length,
     password: passwordTabs.length,
     passwordTabs,
-    doneCount: Object.keys(await getDone()).length,
     scan: scanState,
     reopen: reopenState,
   };
@@ -689,6 +740,11 @@ function onMessage(msg: Message, sender: Sender, sendResponse: Respond): true | 
     getStatus().then(sendResponse);
     return true;
   }
+  // 済みの記録の読み込み（拡張機能の中の読み込みの画面から）。Gofile のページの content script などからは受け付けない
+  if (msg?.type === 'importDone' && sender.url?.startsWith(browser.runtime.getURL('/'))) {
+    importDone(msg.done).then(sendResponse, (e: unknown) => sendResponse({ error: String((e as Error)?.message || e) }));
+    return true;
+  }
   return undefined;
 }
 
@@ -703,16 +759,25 @@ let dedupeTimer: ReturnType<typeof setTimeout> | undefined;
 
 // ---- アイコンのバッジ ----
 // 手を付けたほうがいいタブの数（閉じられる重複・再試行を中止・パスワード待ち）。0 なら出さない。
+// アイコンのツールチップには、その内訳を出す（数だけでは何の数かわからないので）。
 // タブの変化は一度にたくさん届くので、BADGE_DELAY の間はまとめて 1 回だけ数える
 const BADGE_DELAY = 200;
+const APP_NAME = 'Gofile Tab Cleaner';
 let badgeTimer: ReturnType<typeof setTimeout> | undefined;
 function updateBadgeSoon(): void {
   clearTimeout(badgeTimer);
   badgeTimer = setTimeout(async () => {
-    const st = await getStatus().catch(() => null);
+    const st = await getTabStatus().catch(() => null);
     if (!st) return;
+    const parts = [
+      st.duplicates && `重複 ${st.duplicates}`,
+      st.gaveUp && `再試行を中止 ${st.gaveUp}`,
+      st.password && `パスワード待ち ${st.password}`,
+    ].filter(Boolean);
     const n = st.duplicates + st.gaveUp + st.password;
     await browser.action.setBadgeText({ text: n ? String(n) : '' }).catch(() => {});
+    await browser.action.setTitle({ title: parts.length ? `${APP_NAME}\n手を付けたほうがいいタブ：${parts.join('・')}` : APP_NAME })
+      .catch(() => {});
   }, BADGE_DELAY);
 }
 
