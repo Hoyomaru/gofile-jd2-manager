@@ -171,3 +171,13 @@ test('withinRetention: 日数を過ぎた履歴を除き、0 なら全部残す'
   assert.deepEqual(tabCleaner.withinRetention(log, 7).map((e) => e.url), ['a', 'b']);
   assert.deepEqual(tabCleaner.withinRetention(log, 0).map((e) => e.url), ['a', 'b', 'c']);
 });
+
+test('isDone: 自分のキーだけを見て、プロトタイプにある名前は済みにしない', () => {
+  const done = { AbC123: 1 };
+  assert.equal(tabCleaner.isDone(done, 'AbC123'), true);
+  assert.equal(tabCleaner.isDone(done, 'abc123'), false);
+  for (const id of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf']) {
+    assert.equal(tabCleaner.isDone(done, id), false, id);
+  }
+  assert.equal(tabCleaner.isDone(undefined, 'AbC123'), false);
+});
