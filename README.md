@@ -135,8 +135,18 @@ npm run e2e         # ビルドしてから E2E テスト（Playwright）
 npm run check       # 型チェック・単体テスト・E2E をまとめて
 ```
 
-- 開発中は `npm run build` で作った `.output/chrome-mv3` フォルダを「パッケージ化されていない拡張機能を読み込む」で読み込みます（直したら build し直して ↻）。`npm run dev` なら、直すたびに作り直して読み込み直します
-  - 読み込むフォルダが変わると Chrome は別の拡張機能として扱うので、設定・履歴・済みの記録は引き継がれません
+- 開発中に「パッケージ化されていない拡張機能を読み込む」で選ぶフォルダ
+
+  | 使い方 | コマンド | 読み込むフォルダ |
+  | --- | --- | --- |
+  | 直したら手で作り直す | `npm run build`（直したら build し直して ↻） | `.output/chrome-mv3` |
+  | 直すたびに作り直す | `npm run dev`（止めるまで動き続ける） | `.output/chrome-mv3-dev` |
+
+  - `npm run dev` はブラウザを自動では開きません（web-ext を入れていないため）。最初の 1 回は自分で読み込んでください
+  - 読み込むフォルダが変わると Chrome は別の拡張機能として扱うので、設定・履歴・済みの記録はフォルダごとに別です（`chrome-mv3` と `chrome-mv3-dev` も別）
+  - `.output/` は `npm run build`・`npm run e2e` のたびに作り直され、その間は拡張機能が動きません。普段使う分は、リリースの ZIP を別のフォルダに展開して読み込んでください
+  - 普段使う分と開発中の分を両方オンにしておくと、どちらも同じ Gofile のタブを閉じようとします。使わないほうは `chrome://extensions` でオフにしてください
+  - v0.7.2 まではリポジトリのフォルダをそのまま読み込めましたが、今はリポジトリの直下に `manifest.json` がないので、その読み込みは使えません
 - ファイルの置き場所
   - `src/entrypoints/background.ts`：service worker（自動・手動の整理、履歴、メッセージの受け口）
   - `src/entrypoints/content.ts`：Gofile のページで動く（不存在・Too many requests・パスワード待ちの検出、gofile-jd2 からの知らせ）
