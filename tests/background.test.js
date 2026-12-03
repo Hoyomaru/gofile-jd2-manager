@@ -89,3 +89,37 @@ test('popup.js は storage.local に書かない（履歴や済みの書き込�
   const src = fs.readFileSync(path.join(__dirname, '..', 'popup.js'), 'utf8');
   assert.doesNotMatch(src, /storage\.local\.(set|remove|clear)\b/);
 });
+
+// ---- パスワード待ち ----
+// Chrome はページの中で URL だけが変わった時（pushState・ハッシュ・戻る）にも onUpdated で status: 'loading' を出す。
+// その時に記録を消すと、content.js は同じ ID を知らせ直さないので、入力を待っているのに数から消える。
+// 記録を消すのは、新しいページが始まった時（content.js の loaded・tooMany）・閉じた時・入力が済んだ時だけにする
+
+test('パスワード待ち: ページの中で URL が変わった（status: loading）だけでは記録を消さない', async () => {
+  chrome._state.tabs.push(gofileTab(7, 'Pw1111', { title: 'Files · Gofile' }));
+  await sendMessage(chrome, { type: 'password', contentId: 'Pw1111' }, { tab: { id: 7 } });
+  await sleep(50);
+  chrome.tabs.onUpdated.emit(7, { status: 'loading', url: 'https://gofile.io/d/Pw1111#x' }, chrome._state.tabs[0]);
+  await sleep(300);
+  assert.deepEqual(chrome.storage.session.data.password, { 7: 'Pw1111' });
+});
+
+test('パスワード待ち: 新しいページが始まったら（loaded・tooMany）記録を消す', async () => {
+  chrome._state.tabs.push(gofileTab(7, 'Pw1111'), gofileTab(8, 'Pw2222'));
+  await sendMessage(chrome, { type: 'password', contentId: 'Pw1111' }, { tab: { id: 7 } });
+  await sendMessage(chrome, { type: 'password', contentId: 'Pw2222' }, { tab: { id: 8 } });
+  await sendMessage(chrome, { type: 'loaded' }, { tab: { id: 7 } });
+  await sendMessage(chrome, { type: 'tooMany', contentId: 'Pw2222' }, { tab: { id: 8 } });
+  await sleep(50);
+  assert.deepEqual(chrome.storage.session.data.password, {});
+});
+
+test('パスワード待ち: 読み込み直してもまだ待っていれば、loaded のあとの知らせで記録が残る', async () => {
+  chrome._state.tabs.push(gofileTab(7, 'Pw1111'));
+  await sendMessage(chrome, { type: 'password', contentId: 'Pw1111' }, { tab: { id: 7 } });
+  // content.js は読み込むたびに loaded を送り、まだ待っていれば続けて password を送る
+  await sendMessage(chrome, { type: 'loaded' }, { tab: { id: 7 } });
+  await sendMessage(chrome, { type: 'password', contentId: 'Pw1111' }, { tab: { id: 7 } });
+  await sleep(50);
+  assert.deepEqual(chrome.storage.session.data.password, { 7: 'Pw1111' });
+});

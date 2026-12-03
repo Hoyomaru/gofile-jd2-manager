@@ -237,7 +237,7 @@ async function forgetRetry(tabId) {
 
 // ---- パスワード待ち（content.js からの報告）----
 // storage.session の password に { tabId: contentId } で覚える。入力して中身が出た・別の ID へ移った・
-// タブを閉じたら消す。
+// 新しいページが始まった（content.js の loaded・tooMany）・タブを閉じたら消す。
 async function setPassword(tabId, contentId) {
   const { password = {} } = await chrome.storage.session.get('password');
   if (contentId) password[tabId] = contentId;
@@ -602,11 +602,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .finally(() => sendResponse({}));
     return true;
   }
+  // loaded・tooMany は、/d/<id> の新しいページが始まるたびに content.js が 1 回送る。
+  // パスワード待ちの記録はここで消す（まだ待っていれば content.js が続けて password を送り直す）。
+  // onUpdated の status: 'loading' は、ページの中で URL だけが変わった時（pushState・ハッシュ・戻る）にも
+  // 出るので、そちらでは消さない（content.js は同じ ID を知らせ直さないので、待っているのに記録が消える）
   if (msg?.type === 'loaded' && sender.tab) {
     enqueue(() => forgetRetry(sender.tab.id));
+    enqueue(() => setPassword(sender.tab.id, null));
     return;
   }
   if (msg?.type === 'tooMany' && sender.tab) {
+    enqueue(() => setPassword(sender.tab.id, null));
     enqueue(() => handleTooMany(sender.tab.id)).then(sendResponse);
     return true;
   }
@@ -686,8 +692,7 @@ chrome.action.setBadgeBackgroundColor({ color: '#8f5400' }).catch(() => {}); // 
 chrome.tabs.onCreated.addListener(updateBadgeSoon);
 chrome.tabs.onRemoved.addListener(updateBadgeSoon);
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  // ページを読み込み直したら、パスワード待ちの記録は消す（まだ待っていれば content.js がもう一度知らせる）
-  if (changeInfo.status === 'loading') enqueue(() => setPassword(tabId, null));
+  // パスワード待ちの記録は、ここ（status: 'loading'）では消さない。消すのは content.js の loaded・tooMany を受けた時
   if (changeInfo.url || changeInfo.pinned !== undefined || changeInfo.status) updateBadgeSoon();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
