@@ -1,5 +1,5 @@
 // E2E テストの土台。Playwright 同梱の Chromium にこの拡張機能を入れて起動する。
-// - 読み込むフォルダは環境変数 EXT_DIR（既定はリポジトリ直下）
+// - 読み込むフォルダは環境変数 EXT_DIR（既定はビルドの出力 .output/chrome-mv3。先に npm run build する）
 // - gofile.io への要求は作り物のページ（fake-gofile.mjs）で返し、それ以外の外への要求はすべて止める。
 //   名前解決も止めるので、作り物を通らなかった要求も外へは出ない
 // - テストごとに新しいプロファイルで起動する（storage は毎回空）
@@ -7,7 +7,7 @@ import { test as base, chromium, expect } from '@playwright/test';
 import path from 'node:path';
 import { fakeGofilePage } from './fake-gofile.mjs';
 
-const EXT_DIR = path.resolve(process.env.EXT_DIR || '.');
+const EXT_DIR = path.resolve(process.env.EXT_DIR || '.output/chrome-mv3');
 
 async function routeRequest(route) {
   const url = new URL(route.request().url());

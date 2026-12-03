@@ -6,5 +6,7 @@ Thumbs.db
 .DS_Store
 dist/
 node_modules/
+.output/
+.wxt/
 test-results/
 playwright-report/

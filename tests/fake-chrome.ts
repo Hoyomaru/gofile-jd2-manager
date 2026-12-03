@@ -1,48 +1,57 @@
-// background.js を Node で動かすための chrome API の作り物。
-// background.js が使う分だけを用意する。storage はメモリに置き、読み書きは本物と同じく非同期にする。
+// background を Node で動かすための chrome API の作り物。
+// background が使う分だけを用意する。storage はメモリに置き、読み書きは本物と同じく非同期にする。
 // tabs は配列で持ち、remove・create などはその配列を書き換える。
-'use strict';
+// background は wxt/browser の browser（= globalThis.chrome）を使うので、読み込む前に globalThis.chrome に置く。
 
-const tick = () => new Promise((r) => setImmediate(r));
-const clone = (v) => (v === undefined ? undefined : structuredClone(v));
+export const tick = () => new Promise<void>((r) => setImmediate(r));
+const clone = <T>(v: T): T => (v === undefined ? v : structuredClone(v));
 
-function event() {
-  const listeners = [];
+type Listener = (...args: any[]) => unknown;
+export interface FakeEvent {
+  listeners: Listener[];
+  addListener: (fn: Listener) => void;
+  emit: (...args: unknown[]) => unknown[];
+}
+
+function event(): FakeEvent {
+  const listeners: Listener[] = [];
   return {
     listeners,
-    addListener: (fn) => listeners.push(fn),
+    addListener: (fn) => { listeners.push(fn); },
     emit: (...args) => listeners.map((fn) => fn(...args)),
   };
 }
 
-function storageArea(name, onChanged) {
-  const data = {};
+type Keys = string | string[] | Record<string, unknown> | null | undefined;
+
+function storageArea(name: string, onChanged: FakeEvent) {
+  const data: Record<string, unknown> = {};
   // hooks.beforeGet(keys): get の結果を返す前に待たせたい時に使う（競合を再現するため）
-  const hooks = { beforeGet: null };
+  const hooks: { beforeGet: ((keys: Keys) => Promise<void>) | null } = { beforeGet: null };
   const area = {
     data,
     hooks,
-    async get(keys) {
+    async get(keys?: Keys) {
       await tick();
       if (hooks.beforeGet) await hooks.beforeGet(keys);
       if (keys == null) return clone(data);
-      if (typeof keys === 'string') keys = [keys];
-      const out = Array.isArray(keys) ? {} : { ...keys };
-      for (const k of Array.isArray(keys) ? keys : Object.keys(keys)) if (k in data) out[k] = clone(data[k]);
+      const list = typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys);
+      const out: Record<string, unknown> = typeof keys === 'object' && !Array.isArray(keys) ? { ...keys } : {};
+      for (const k of list) if (k in data) out[k] = clone(data[k]);
       return out;
     },
-    async set(items) {
+    async set(items: Record<string, unknown>) {
       await tick();
-      const changes = {};
+      const changes: Record<string, { oldValue?: unknown; newValue?: unknown }> = {};
       for (const [k, v] of Object.entries(items)) {
         changes[k] = { oldValue: data[k], newValue: clone(v) };
         data[k] = clone(v);
       }
       onChanged.emit(changes, name);
     },
-    async remove(keys) {
+    async remove(keys: string | string[]) {
       await tick();
-      const changes = {};
+      const changes: Record<string, { oldValue?: unknown }> = {};
       for (const k of typeof keys === 'string' ? [keys] : keys) {
         if (!(k in data)) continue;
         changes[k] = { oldValue: data[k] };
@@ -58,42 +67,54 @@ function storageArea(name, onChanged) {
   return area;
 }
 
-function createFakeChrome() {
+export interface FakeTab {
+  id: number;
+  windowId: number;
+  url: string;
+  pendingUrl?: string;
+  title?: string;
+  active: boolean;
+  pinned: boolean;
+  status: string;
+  discarded?: boolean;
+}
+
+export function createFakeChrome() {
   const onChanged = event();
   const state = {
-    tabs: [],
+    tabs: [] as FakeTab[],
     nextTabId: 100,
     // scripting.executeScript の結果を差し替える（既定は「新しく開いたタブ」＝ false）
-    executeScript: async () => [{ result: false }],
+    executeScript: async (..._args: unknown[]): Promise<{ result: unknown }[]> => [{ result: false }],
   };
-  const findTab = (id) => state.tabs.find((t) => t.id === id);
+  const findTab = (id: number) => state.tabs.find((t) => t.id === id);
 
   const tabs = {
     onCreated: event(),
     onRemoved: event(),
     onUpdated: event(),
     async query() { await tick(); return state.tabs.map(clone); },
-    async get(id) {
+    async get(id: number) {
       await tick();
       const t = findTab(id);
       if (!t) throw new Error(`No tab with id: ${id}`);
       return clone(t);
     },
-    async remove(id) {
+    async remove(id: number) {
       await tick();
       const i = state.tabs.findIndex((t) => t.id === id);
       if (i < 0) throw new Error(`No tab with id: ${id}`);
       state.tabs.splice(i, 1);
       tabs.onRemoved.emit(id, {});
     },
-    async create({ url, active = true }) {
+    async create({ url, active = true }: { url: string; active?: boolean }) {
       await tick();
-      const t = { id: state.nextTabId++, windowId: 1, url: '', pendingUrl: url, active, pinned: false, status: 'loading' };
+      const t: FakeTab = { id: state.nextTabId++, windowId: 1, url: '', pendingUrl: url, active, pinned: false, status: 'loading' };
       state.tabs.push(t);
       tabs.onCreated.emit(clone(t));
       return clone(t);
     },
-    async update(id, props) {
+    async update(id: number, props: Partial<FakeTab>) {
       await tick();
       const t = findTab(id);
       if (!t) throw new Error(`No tab with id: ${id}`);
@@ -117,30 +138,36 @@ function createFakeChrome() {
       onInstalled: event(),
       onStartup: event(),
       lastError: undefined,
-      async sendMessage() { throw new Error('Receiving end does not exist.'); },
+      async sendMessage(): Promise<never> { throw new Error('Receiving end does not exist.'); },
     },
     tabs,
     windows: {
       async getLastFocused() { return { id: 1 }; },
-      async update(id) { return { id }; },
+      async update(id: number) { return { id }; },
     },
-    scripting: { executeScript: (...args) => state.executeScript(...args) },
+    scripting: { executeScript: (...args: unknown[]) => state.executeScript(...args) },
     alarms: { create() {}, onAlarm: event() },
-    contextMenus: { onClicked: event(), removeAll: (cb) => cb?.(), create: (_, cb) => cb?.() },
+    contextMenus: {
+      onClicked: event(),
+      removeAll: (cb?: () => void) => cb?.(),
+      create: (_: unknown, cb?: () => void) => cb?.(),
+    },
     action: { setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {} },
   };
   return chrome;
 }
 
+export type FakeChrome = ReturnType<typeof createFakeChrome>;
+
 // runtime.onMessage にメッセージを送り、sendResponse で返った値を受け取る。
 // 応答しない（同期で return した）メッセージは undefined、timeout までに応答がなければ失敗にする
-function sendMessage(chrome, msg, sender = {}, { timeout = 2000 } = {}) {
+export function sendMessage(
+  chrome: FakeChrome, msg: Record<string, unknown>, sender: Record<string, unknown> = {}, { timeout = 2000 } = {},
+): Promise<any> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`応答がありません: ${JSON.stringify(msg)}`)), timeout);
-    const done = (v) => { clearTimeout(timer); resolve(v); };
+    const done = (v: unknown) => { clearTimeout(timer); resolve(v); };
     const keepOpen = chrome.runtime.onMessage.listeners.map((fn) => fn(msg, sender, done)).some((r) => r === true);
     if (!keepOpen) done(undefined);
   });
 }
-
-module.exports = { createFakeChrome, sendMessage, tick };

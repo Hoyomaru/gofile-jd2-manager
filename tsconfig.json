@@ -1,0 +1,7 @@
+{
+  // 設定の土台は WXT が作る（npm run prepare / postinstall で .wxt/tsconfig.json を生成）
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  }
+}
