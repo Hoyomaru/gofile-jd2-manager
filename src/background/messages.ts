@@ -1,0 +1,96 @@
+// ---- メッセージ ----
+// content script・ポップアップ・読み込みの画面から届く形。type ごとに中身を確かめてから、各モジュールへ渡す
+import { browser, type Browser } from 'wxt/browser';
+import type { LogEntry } from '@/utils/tab-cleaner';
+import { enqueue, errorText } from './core';
+import { clearRecords } from './log';
+import { handleNotFound } from './close';
+import { importDone, markDone } from './done';
+import { forgetRetry, handleTooMany, retryGaveUp } from './retry';
+import { setPassword } from './password';
+import { openList, startReopen } from './open';
+import { startScan } from './scan';
+import { getStatus } from './status';
+
+type Message = { type?: unknown; [key: string]: unknown };
+type Sender = Browser.runtime.MessageSender;
+type Respond = (response?: unknown) => void;
+
+// 失敗したら { error } で応える
+const reply = (p: Promise<unknown>, sendResponse: Respond) =>
+  p.then(sendResponse, (e: unknown) => sendResponse({ error: errorText(e) }));
+
+// 戻り値 true: あとで sendResponse する（Chrome の決まり）
+export function onMessage(msg: Message, sender: Sender, sendResponse: Respond): true | undefined {
+  const tabId = sender.tab?.id;
+  if (msg?.type === 'notFound' && tabId != null) {
+    enqueue(() => handleNotFound(tabId, msg.contentId));
+    return;
+  }
+  if (msg?.type === 'scanAll') {
+    sendResponse(startScan());
+    return;
+  }
+  if (msg?.type === 'sent' && Array.isArray(msg.urls)) {
+    markDone(msg.urls.filter((u): u is string => typeof u === 'string'), tabId);
+    return;
+  }
+  // 履歴と済みの記録を消す（ポップアップのボタン）
+  if (msg?.type === 'clearLog' || msg?.type === 'clearDone') {
+    reply(clearRecords(msg.type === 'clearLog' ? 'log' : 'done').then(() => ({})), sendResponse);
+    return true;
+  }
+  if (msg?.type === 'password' && tabId != null && typeof msg.contentId === 'string' && msg.contentId) {
+    const contentId = msg.contentId;
+    enqueue(() => setPassword(tabId, contentId));
+    return;
+  }
+  if (msg?.type === 'passwordDone' && tabId != null) {
+    enqueue(() => setPassword(tabId, null));
+    return;
+  }
+  if (msg?.type === 'focusTab' && Number.isInteger(msg.tabId)) {
+    browser.tabs.update(msg.tabId as number, { active: true })
+      .then((t) => t && browser.windows.update(t.windowId, { focused: true }))
+      .catch(() => {})
+      .finally(() => sendResponse({}));
+    return true;
+  }
+  // loaded・tooMany は、/d/<id> の新しいページが始まるたびに content script が 1 回送る。
+  // パスワード待ちの記録はここで消す（まだ待っていれば content script が続けて password を送り直す）。
+  // onUpdated の status: 'loading' は、ページの中で URL だけが変わった時（pushState・ハッシュ・戻る）にも
+  // 出るので、そちらでは消さない（content script は同じ ID を知らせ直さないので、待っているのに記録が消える）
+  if (msg?.type === 'loaded' && tabId != null) {
+    enqueue(() => forgetRetry(tabId));
+    enqueue(() => setPassword(tabId, null));
+    return;
+  }
+  if (msg?.type === 'tooMany' && tabId != null) {
+    enqueue(() => setPassword(tabId, null));
+    enqueue(() => handleTooMany(tabId)).then(sendResponse);
+    return true;
+  }
+  if (msg?.type === 'reopen') {
+    const entries = Array.isArray(msg.entries) ? (msg.entries as LogEntry[]) : [];
+    startReopen(entries, !!msg.focus).then(sendResponse);
+    return true;
+  }
+  if (msg?.type === 'openList') {
+    reply(openList(String(msg.text || '')), sendResponse);
+    return true;
+  }
+  if (msg?.type === 'retryGaveUp') {
+    retryGaveUp().then(sendResponse);
+    return true;
+  }
+  if (msg?.type === 'status') {
+    getStatus().then(sendResponse);
+    return true;
+  }
+  // 済みの記録の読み込み（拡張機能の中の読み込みの画面から）。Gofile のページの content script などからは受け付けない
+  if (msg?.type === 'importDone' && sender.url?.startsWith(browser.runtime.getURL('/'))) {
+    reply(importDone(msg.done), sendResponse);
+    return true;
+  }
+  return undefined;
+}

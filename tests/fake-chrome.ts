@@ -1,4 +1,4 @@
-// background を Node で動かすための chrome API の作り物。
+// background（src/entrypoints/background.ts と src/background/）を Node で動かすための chrome API の作り物。
 // background が使う分だけを用意する。storage はメモリに置き、読み書きは本物と同じく非同期にする。
 // tabs は配列で持ち、remove・create などはその配列を書き換える。
 // background は wxt/browser の browser（= globalThis.chrome）を使うので、読み込む前に globalThis.chrome に置く。
