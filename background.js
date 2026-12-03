@@ -578,8 +578,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     markDone(msg.urls.filter((u) => typeof u === 'string'), sender.tab?.id);
     return;
   }
-  if (msg?.type === 'clearDone') {
-    withLog(() => chrome.storage.local.remove('done')).then(() => sendResponse({}));
+  // 履歴と済みの記録を消す（ポップアップのボタン）。ほかの読み書きの途中に割り込まないよう withLog に並べる
+  // （ポップアップが storage を直接書くと、書き込み中の処理が消す前の内容を書き戻してしまう）
+  if (msg?.type === 'clearLog' || msg?.type === 'clearDone') {
+    const clear = msg.type === 'clearLog'
+      ? () => chrome.storage.local.set({ log: [] })
+      : () => chrome.storage.local.remove('done');
+    withLog(clear).then(() => sendResponse({}), (e) => sendResponse({ error: String(e?.message || e) }));
     return true;
   }
   if (msg?.type === 'password' && sender.tab && msg.contentId) {

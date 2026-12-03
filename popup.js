@@ -333,7 +333,8 @@ $('openGo').addEventListener('click', async () => {
   if (r && !r.busy && !r.error) { $('openText').value = ''; renderOpenCount(); }
 });
 
-confirmTwice($('clear'), () => chrome.storage.local.set({ log: [] }));
+// 履歴の書き込みは background が 1 本の列で行うので、消すのも background に頼む（storage を直接書かない）
+confirmTwice($('clear'), () => chrome.runtime.sendMessage({ type: 'clearLog' }).catch(() => {}));
 confirmTwice($('clearDone'), () => chrome.runtime.sendMessage({ type: 'clearDone' }).then(refreshStatus).catch(() => {}));
 
 init();

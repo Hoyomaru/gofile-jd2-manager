@@ -54,3 +54,38 @@ test('done は isDone で引く（`id in done`・`done[id]` で読まない）',
     assert.doesNotMatch(src, /\bdone\[[^\]]+\](?!\s*=[^=])/, file); // 書き込み（done[id] = …）だけは許す
   }
 });
+
+// ---- 履歴を消す ----
+// 履歴（storage.local の log）の読み書きは background の 1 本の列（withLog）に並べる。
+// ほかの書き込みの「読んでから書くまで」の間に消すと、消した履歴が書き戻されてしまうため
+
+test('clearLog: 書き込み中の履歴があっても、消したものが戻らない', async () => {
+  const old = { url: 'https://gofile.io/d/Old111', contentId: 'Old111', title: '', reason: 'duplicate', at: Date.now() - 1000 };
+  chrome.storage.local.data.log = [old];
+  chrome._state.tabs.push(gofileTab(5, 'Gone11', { title: 'Content not found · Gofile' }));
+
+  // 不存在のタブを閉じて履歴に足す処理を、履歴を読んだところで止める
+  let release;
+  const reached = new Promise((resolve) => {
+    chrome.storage.local.hooks.beforeGet = async (keys) => {
+      if (keys !== 'log' && !(Array.isArray(keys) && keys.includes('log'))) return;
+      chrome.storage.local.hooks.beforeGet = null;
+      resolve();
+      await new Promise((r) => { release = r; });
+    };
+  });
+  await sendMessage(chrome, { type: 'notFound', contentId: 'Gone11' }, { tab: { id: 5 } });
+  await reached;
+
+  const cleared = sendMessage(chrome, { type: 'clearLog' });
+  await sleep(50);
+  release();
+  await cleared;
+  await sleep(50);
+  assert.deepEqual(chrome.storage.local.data.log, []);
+});
+
+test('popup.js は storage.local に書かない（履歴や済みの書き込みは background に頼む）', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'popup.js'), 'utf8');
+  assert.doesNotMatch(src, /storage\.local\.(set|remove|clear)\b/);
+});
