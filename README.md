@@ -24,7 +24,7 @@ Chrome ウェブストアには公開していないので、手動で読み込�
 1. [Releases](https://github.com/Hoyomaru/gofile-tab-cleaner/releases/latest) から `gofile-tab-cleaner-v<バージョン>.zip` をダウンロードして展開する
 2. Chrome で `chrome://extensions` を開く
 3. 右上の「デベロッパー モード」をオンにする
-4. 「パッケージ化されていない拡張機能を読み込む」で、展開してできた `gofile-tab-cleaner` フォルダを選ぶ
+4. 「パッケージ化されていない拡張機能を読み込む」で、展開したフォルダ（`manifest.json` が入っているフォルダ）を選ぶ
 
 展開したフォルダは削除・移動しないでください（拡張機能はそのフォルダから読み込まれます）。
 
@@ -122,24 +122,39 @@ URL の `/d/` の後ろ（contentId）が同じタブを重複とみなします
 
 ## 開発メモ
 
-- リリース用 ZIP は、`manifest.json` のバージョンを上げてコミットし、同じ名前のタグ（例：`v0.6.0`）を付けてから作ります
+TypeScript と [WXT](https://wxt.dev/)（拡張機能のビルドツール）で書いています。Node.js 22 以上が必要です。
 
-  ```sh
-  git archive --format=zip --prefix=gofile-tab-cleaner/ -o dist/gofile-tab-cleaner-v0.6.0.zip v0.6.0
-  ```
+```sh
+npm ci              # 依存を入れる（.wxt/ に型の設定も作る）
+npm run build       # .output/chrome-mv3/ にビルドする
+npm run typecheck   # 型チェック
+npm test            # 単体テスト（Vitest）
+npm run e2e         # ビルドしてから E2E テスト（Playwright）
+npm run check       # 型チェック・単体テスト・E2E をまとめて
+```
 
-  - タグの時点のファイルから作るので、コミットしていない変更は入りません
-  - `docs/` や設定ファイルは `.gitattributes` の `export-ignore` で除かれ、拡張機能の動作に必要なファイルだけが入ります
-- アイコン（`icons/`）は PowerShell のスクリプトで作りました。作り直す時は、履歴から `git restore --source=v0.5.0 tools/make-icons.ps1` で元の場所に戻し、`pwsh tools/make-icons.ps1` を実行してください（Windows、出力先は `icons/`）。終わったら `tools/` は消してかまいません
-- 開発中はリポジトリのフォルダをそのまま「パッケージ化されていない拡張機能を読み込む」で読み込めます
-- Gofile の画面の文言が変わると不存在判定が動かなくなります。判定の決まり（URL・タイトル・見出し・Too many requests の文言・パスワード入力欄の目印）はすべて `common.js` にあるので、そこだけを直してください
-  - 直す前に、`tests/common.test.js` に今の Gofile の形の例を足しておくと、直したあとに前の形を壊していないかも確かめられます
-- テスト：`node --test "tests/*.test.js"`（Node.js 22 以上。追加のインストールは不要。22・24 はフォルダを渡すと読めないので、ファイルを glob で渡します）。GitHub に push すると、CI（`.github/workflows/ci.yml`）でも同じテストと構文のチェックが走ります。`tests/` と `.github/` はリリース用 ZIP に入りません
-  - `tests/common.test.js`：`common.js`（URL・タイトル・画面の判定、URL の一覧の読み取り、共通の値）のテスト
-  - `tests/background.test.js`：`background.js` を Node で動かすテスト。chrome API は `tests/fake-chrome.js` の作り物（storage はメモリ、タブは配列）に置き換え、メッセージを送ってタブや storage がどう変わるかを見ます。background が使う chrome API を増やした時は、`fake-chrome.js` にも足してください
+- 開発中は `npm run build` で作った `.output/chrome-mv3` フォルダを「パッケージ化されていない拡張機能を読み込む」で読み込みます（直したら build し直して ↻）。`npm run dev` なら、直すたびに作り直して読み込み直します
+  - 読み込むフォルダが変わると Chrome は別の拡張機能として扱うので、設定・履歴・済みの記録は引き継がれません
+- ファイルの置き場所
+  - `src/entrypoints/background.ts`：service worker（自動・手動の整理、履歴、メッセージの受け口）
+  - `src/entrypoints/content.ts`：Gofile のページで動く（不存在・Too many requests・パスワード待ちの検出、gofile-jd2 からの知らせ）
+  - `src/entrypoints/probe.ts`：手動整理の時にタブへ入れてページを判定する（ビルドすると `probe.js`）
+  - `src/entrypoints/popup/`：ポップアップ
+  - `src/utils/gofile.ts`：Gofile の URL と画面の見分け方。`src/utils/tab-cleaner.ts`：設定の既定値・上限・storage の形
+  - `src/public/icons/`：アイコン（そのまま出力にコピーされる）
+  - `manifest.json` は `wxt.config.ts` とそれぞれの entrypoint から作られます（version は `package.json` から取ります）
+- background で chrome API を呼ぶ処理とリスナーの登録は、すべて `main()` の中に書きます（WXT はビルドの時に entrypoint のファイルを読み込むので、外に書いた処理はビルド中にも動いてしまいます）
+- Gofile の画面の文言が変わると不存在判定が動かなくなります。判定の決まり（URL・タイトル・見出し・Too many requests の文言・パスワード入力欄の目印）はすべて `src/utils/gofile.ts` にあるので、そこだけを直してください
+  - 直す前に、`tests/gofile.test.ts` に今の Gofile の形の例を足しておくと、直したあとに前の形を壊していないかも確かめられます
+- テスト
+  - `tests/gofile.test.ts`：URL・タイトル・画面の判定、URL の一覧の読み取り、共通の値
+  - `tests/background.test.ts`：background を Node で動かすテスト。chrome API は `tests/fake-chrome.ts` の作り物（storage はメモリ、タブは配列）に置き換え、メッセージを送ってタブや storage がどう変わるかを見ます。background が使う chrome API を増やした時は、`fake-chrome.ts` にも足してください
+  - `tests/e2e/`：ビルドした拡張機能を Playwright の Chromium に入れて動かすテスト。gofile.io への要求は作り物のページ（`tests/e2e/fake-gofile.mjs`）で返し、ほかの要求と名前解決は止めるので、外へは通信しません。初めて動かす時は `npx playwright install chromium` でブラウザを入れてください。`HEADED=1` を付けると画面を出して動かします
   - 履歴（`log`）と済み（`done`）の読み書きは background の 1 本の列（`withLog`）でだけ行います。ポップアップからは storage に直接書かず、メッセージで background に頼みます（テストで見張っています）
-- gofile-jd2 からの知らせの形は `window.postMessage({ source: 'gofile-jd2', type: 'sent', urls: [...] }, location.origin)` です（`content.js` が受け取ります）
-  - `common.js` は content script・ES module・`executeScript` のどれからも読み込めるよう、`import` / `export` を使わずに `globalThis.gofile` へ置いています
+- GitHub に push すると、CI（`.github/workflows/ci.yml`）で型チェック・単体テスト（Node 24・26）・ビルド・manifest のチェック・E2E が走ります
+- リリース用 ZIP は、`package.json` の version を上げてコミットし、同じ名前のタグ（例：`v0.8.0`）を付けてから `npm run zip` で作ります（`.output/gofile-tab-cleaner-v<版>.zip`。ZIP の中にはビルドした拡張機能のファイルだけが入ります）
+- アイコン（`src/public/icons/`）は PowerShell のスクリプトで作りました。作り直す時は、履歴から `git restore --source=v0.5.0 tools/make-icons.ps1` で元の場所に戻し、`pwsh tools/make-icons.ps1` を実行して、できた `icons/` を `src/public/icons/` に移してください（Windows）。終わったら `tools/` は消してかまいません
+- gofile-jd2 からの知らせの形は `window.postMessage({ source: 'gofile-jd2', type: 'sent', urls: [...] }, location.origin)` です（`src/entrypoints/content.ts` が受け取ります）
 
 ## ライセンス
 

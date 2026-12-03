@@ -1,13 +1,10 @@
-// common.js（Gofile の URL と画面の見分け方・共通の決まりごと）のテスト。
-// 実行: node --test "tests/*.test.js"（Node.js 22 以上。22・24 はフォルダを渡すと読めないので、ファイルを glob で渡す）
-// Gofile の文言や URL の形が変わって common.js を直したら、ここに今の形の例を足してから直す。
-'use strict';
-const test = require('node:test');
-const assert = require('node:assert/strict');
-
-// common.js は import / export を使わず globalThis に置くので、読み込むだけでよい
-require('../common.js');
-const { gofile, tabCleaner } = globalThis;
+// utils/gofile.ts（Gofile の URL と画面の見分け方）と utils/tab-cleaner.ts（共通の決まりごと）のテスト。
+// 実行: npm test
+// Gofile の文言や URL の形が変わって utils/gofile.ts を直したら、ここに今の形の例を足してから直す。
+import { test } from 'vitest';
+import assert from 'node:assert/strict';
+import * as gofile from '../src/utils/gofile';
+import * as tabCleaner from '../src/utils/tab-cleaner';
 
 test('contentIdFromUrl: /d/<id> から id を取り出す', () => {
   assert.equal(gofile.contentIdFromUrl('https://gofile.io/d/AbC123'), 'AbC123');
@@ -107,7 +104,7 @@ test('parseGofileList: bareIds: false なら ID だけの行は拾わない', ()
 });
 
 test('parseGofileList: 末尾の / やクエリの後ろに区切り文字で続けた URL も拾う', () => {
-  for (const [label, text] of [
+  for (const [label, text] of <[string, string][]>[
     ['/ と ,', 'https://gofile.io/d/Aaa111/,https://gofile.io/d/Bbb222'],
     ['クエリと 、', 'https://gofile.io/d/Aaa111?x=1、https://gofile.io/d/Bbb222'],
     ['/ と 、', 'https://gofile.io/d/Aaa111/、https://gofile.io/d/Bbb222'],
@@ -146,19 +143,21 @@ test('parseGofileList: 空・null でも落ちない', () => {
 
 // ---- probe（ページの判定）----
 // ページの中で動く関数なので、使う分だけの document を作り物で用意する
-function withDocument({ title = '', bodyText = '', h1s = [], password = false }, fn) {
-  const saved = globalThis.document;
-  globalThis.document = {
+interface FakePage { title?: string; bodyText?: string; h1s?: string[]; password?: boolean }
+function withDocument<T>({ title = '', bodyText = '', h1s = [], password = false }: FakePage, fn: () => T): T {
+  const g = globalThis as { document?: unknown };
+  const saved = g.document;
+  g.document = {
     title,
     body: { innerText: bodyText },
-    querySelectorAll: (sel) => (sel === 'main h1' ? h1s.map((t) => ({ textContent: t })) : []),
-    querySelector: (sel) => (sel === 'form[data-fm="password"]' && password ? {} : null),
+    querySelectorAll: (sel: string) => (sel === 'main h1' ? h1s.map((t) => ({ textContent: t })) : []),
+    querySelector: (sel: string) => (sel === 'form[data-fm="password"]' && password ? {} : null),
   };
   try {
     return fn();
   } finally {
-    if (saved === undefined) delete globalThis.document;
-    else globalThis.document = saved;
+    if (saved === undefined) delete g.document;
+    else g.document = saved;
   }
 }
 

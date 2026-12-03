@@ -1,29 +1,31 @@
-// background.js のテスト。chrome API は tests/fake-chrome.js の作り物で置き換えて動かす。
-// 実行: node --test "tests/*.test.js"
-'use strict';
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { pathToFileURL } = require('node:url');
-const { createFakeChrome, sendMessage } = require('./fake-chrome.js');
+// background（src/entrypoints/background.ts）のテスト。chrome API は tests/fake-chrome.ts の作り物で置き換えて動かす。
+// 実行: npm test
+import { test, beforeEach } from 'vitest';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createFakeChrome, sendMessage, type FakeTab } from './fake-chrome';
 
 const chrome = createFakeChrome();
-globalThis.chrome = chrome;
-globalThis.self = globalThis;
+// background は wxt/browser の browser を使う。読み込んだ時の globalThis.chrome を指すので、先に置く
+(globalThis as { chrome?: unknown }).chrome = chrome;
+const root = path.join(import.meta.dirname, '..');
+const BACKGROUND = path.join(root, 'src/entrypoints/background.ts');
+const POPUP = path.join(root, 'src/entrypoints/popup/main.ts');
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const gofileTab = (id, contentId, extra = {}) => ({
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const gofileTab = (id: number, contentId: string, extra: Partial<FakeTab> = {}): FakeTab => ({
   id, windowId: 1, url: `https://gofile.io/d/${contentId}`, title: `${contentId} · Gofile`,
   active: false, pinned: false, status: 'complete', ...extra,
 });
 
-let loaded;
-test.beforeEach(async () => {
-  loaded ??= import(pathToFileURL(path.join(__dirname, '..', 'background.js')).href);
+let loaded: Promise<void> | undefined;
+beforeEach(async () => {
+  // 最初の 1 回だけ読み込んで main() でリスナーを登録する（service worker が起きた時と同じ）
+  loaded ??= import('../src/entrypoints/background').then((m) => { m.default.main(); });
   await loaded;
   await sleep(300); // 前のテストの遅らせた処理（バッジ・自動の重複整理・後ろで開くタブ）を終わらせてから片付ける
-  for (const area of ['sync', 'local', 'session']) chrome.storage[area].clear();
+  for (const area of ['sync', 'local', 'session'] as const) chrome.storage[area].clear();
   chrome._state.tabs.length = 0;
   chrome._state.executeScript = async () => [{ result: false }];
 });
@@ -48,8 +50,8 @@ test('自動の済み整理: 済みのタブは閉じ、プロトタイプにあ
 });
 
 test('done は isDone で引く（`id in done`・`done[id]` で読まない）', () => {
-  for (const file of ['background.js', 'popup.js']) {
-    const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  for (const file of [BACKGROUND, POPUP]) {
+    const src = fs.readFileSync(file, 'utf8');
     assert.doesNotMatch(src, /\bin done\b/, file);
     assert.doesNotMatch(src, /\bdone\[[^\]]+\](?!\s*=[^=])/, file); // 書き込み（done[id] = …）だけは許す
   }
@@ -65,13 +67,13 @@ test('clearLog: 書き込み中の履歴があっても、消したものが戻�
   chrome._state.tabs.push(gofileTab(5, 'Gone11', { title: 'Content not found · Gofile' }));
 
   // 不存在のタブを閉じて履歴に足す処理を、履歴を読んだところで止める
-  let release;
-  const reached = new Promise((resolve) => {
+  let release!: () => void;
+  const reached = new Promise<void>((resolve) => {
     chrome.storage.local.hooks.beforeGet = async (keys) => {
       if (keys !== 'log' && !(Array.isArray(keys) && keys.includes('log'))) return;
       chrome.storage.local.hooks.beforeGet = null;
       resolve();
-      await new Promise((r) => { release = r; });
+      await new Promise<void>((r) => { release = r; });
     };
   });
   await sendMessage(chrome, { type: 'notFound', contentId: 'Gone11' }, { tab: { id: 5 } });
@@ -85,8 +87,8 @@ test('clearLog: 書き込み中の履歴があっても、消したものが戻�
   assert.deepEqual(chrome.storage.local.data.log, []);
 });
 
-test('popup.js は storage.local に書かない（履歴や済みの書き込みは background に頼む）', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'popup.js'), 'utf8');
+test('ポップアップは storage.local に書かない（履歴や済みの書き込みは background に頼む）', () => {
+  const src = fs.readFileSync(POPUP, 'utf8');
   assert.doesNotMatch(src, /storage\.local\.(set|remove|clear)\b/);
 });
 

@@ -1,5 +1,5 @@
-# push と pull request のたびに、テスト・構文・manifest のチェックを回す。
-# v で始まるタグ（例: v0.7.1）を push したときは、タグと manifest.json の版がそろっているかも見る
+# push と pull request のたびに、型チェック・単体テスト・ビルド・manifest のチェックと E2E テストを回す。
+# v で始まるタグ（例: v0.8.0）を push したときは、タグと manifest.json の版がそろっているかも見る
 name: CI
 
 on:
@@ -14,31 +14,46 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['24.x', '26.x']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: 依存を入れる
+        run: npm ci
+      - name: 型チェック
+        run: npm run typecheck
+      - name: 単体テスト
+        run: npm test
+      - name: ビルド
+        run: npm run build
+      - name: manifest.json（書いてあるファイルがあるか・権限・タグと版がそろっているか）
+        run: node scripts/check-manifest.mjs
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24.x'
-      - name: テスト
-        run: node --test "tests/*.test.js"
-      - name: 構文
-        run: for f in *.js; do node --check "$f"; done
-      - name: manifest.json（読めるか・書いてあるファイルがあるか・タグと版がそろっているか）
-        run: |
-          node -e '
-            const fs = require("fs");
-            const m = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
-            const files = [
-              m.background?.service_worker,
-              m.action?.default_popup,
-              ...(m.content_scripts || []).flatMap((c) => [...(c.js || []), ...(c.css || [])]),
-              ...Object.values(m.icons || {}),
-              ...Object.values(m.action?.default_icon || {}),
-            ].filter(Boolean);
-            const missing = files.filter((f) => !fs.existsSync(f));
-            if (missing.length) { console.error("manifest.json にあるのに見つからないファイル: " + missing.join(", ")); process.exit(1); }
-            if (!/^\d+(\.\d+){0,3}$/.test(m.version)) { console.error("manifest.json の version の形が正しくありません: " + m.version); process.exit(1); }
-            const ref = process.env.GITHUB_REF_TYPE === "tag" ? process.env.GITHUB_REF_NAME : null;
-            if (ref && ref !== "v" + m.version) { console.error("タグ " + ref + " と manifest.json の版 v" + m.version + " が違います"); process.exit(1); }
-            console.log("manifest.json ok: v" + m.version + "（ファイル " + files.length + " 個）");
-          '
+          cache: npm
+      - name: 依存を入れる
+        run: npm ci
+      - name: ビルド
+        run: npm run build
+      - name: Playwright の Chromium を入れる
+        run: npx playwright install --with-deps chromium
+      - name: E2E テスト
+        run: npx playwright test
+      - name: 失敗した時の記録を残す
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7
