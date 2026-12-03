@@ -21,7 +21,7 @@ export const markDone = (urls: string[], senderTabId: TabId | undefined) => with
   await browser.storage.local.set({ done: capDone(done) });
 });
 
-// 書き出したファイルから読み込んだ済みの記録を合わせる（読み込みの画面から）。
+// 書き出したファイルから読み込んだ済みの記録を合わせる（設定の画面から）。
 // 中身はここでも確かめる（ページを通さずに届いた形でも、壊れた記録を入れないように）
 export const importDone = (data: unknown) => withLog(async () => {
   const parsed = parseDoneExport(data);

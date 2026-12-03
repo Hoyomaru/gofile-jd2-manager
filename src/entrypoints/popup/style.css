@@ -131,9 +131,18 @@ body {
 /* ==========================================================================
    ポップアップ
    ========================================================================== */
-body { width: 380px; padding: 14px; background: var(--surface); }
+/* Chrome のポップアップは高さ 600px まで。超える分は、開いている欄の中だけをスクロールさせる（下の .auto[open]） */
+body { width: 380px; max-height: 600px; padding: 14px; background: var(--surface); display: flex; flex-direction: column; }
+body > * { flex: none; }
 
 header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+header h1 { flex: 1; }
+.icon-btn {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -6px -4px 0;
+  border: 0; border-radius: var(--r-s); background: none; color: var(--muted); cursor: pointer;
+}
+.icon-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn:hover { background: var(--soft); color: var(--text); }
 h1 { font-size: var(--fs-l); font-weight: 600; margin: 0; }
 h2 { font-size: var(--fs-m); font-weight: 600; margin: 0; }
 
@@ -175,6 +184,14 @@ body:has(#retryGaveUp:not([hidden])):has(#gotoPassword:not([hidden])) #log { max
 .row { display: flex; align-items: center; gap: 12px; padding: 9px 12px; cursor: pointer; }
 .row + .row { border-top: 1px solid var(--border); }
 .row.static { cursor: default; }
+/* 設定の画面を開く行（自動処理の欄の最後） */
+.link-row {
+  width: 100%; font: inherit; color: inherit; text-align: left;
+  border: 0; border-radius: 0 0 var(--r-l) var(--r-l); background: none; padding-top: 7px; padding-bottom: 7px;
+}
+.link-row:hover { background: var(--soft); }
+.link-row .title { color: var(--muted); font-weight: 400; font-size: var(--fs-s); }
+.link-hint { flex: none; font-size: var(--fs-s); font-weight: 600; color: var(--accent-strong); }
 /* 文の下にボタンを並べる行 */
 .row.stack { flex-wrap: wrap; row-gap: 2px; }
 .row-actions { display: flex; justify-content: flex-end; gap: 2px; width: 100%; margin-right: -8px; }
@@ -210,8 +227,14 @@ body:has(#retryGaveUp:not([hidden])):has(#gotoPassword:not([hidden])) #log { max
 }
 .open-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .open-count { font-size: var(--fs-s); color: var(--muted); }
-/* 開いている間は履歴を隠して、ポップアップの高さを 600px 以内に保つ（たためば戻る） */
-body:has(#openBox[open]) .history { display: none; }
+/* 自動処理か URL をまとめて開く欄を開いている間は履歴を隠して、ポップアップの高さを 600px 以内に保つ（たためば戻る）。
+   2 つの欄は同時には開かない（main.ts）。高さは E2E テストで見張っている */
+body:has(.auto[open]) .history { display: none; }
+/* それでも超える時（再試行・パスワード待ちのボタンが出ている時など）は、開いている欄を縮めて中をスクロールする。
+   見出しは上に残す */
+.auto[open] { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.auto[open] > summary { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.auto[open] > summary:hover { background: var(--soft); }
 .open-list { margin-bottom: 14px; }
 
 /* 履歴 */

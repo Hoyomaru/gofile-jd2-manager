@@ -1,5 +1,5 @@
 // ---- メッセージ ----
-// content script・ポップアップ・読み込みの画面から届く形。type ごとに中身を確かめてから、各モジュールへ渡す
+// content script・ポップアップ・設定の画面から届く形。type ごとに中身を確かめてから、各モジュールへ渡す
 import { browser, type Browser } from 'wxt/browser';
 import type { LogEntry } from '@/utils/tab-cleaner';
 import { enqueue, errorText } from './core';
@@ -87,7 +87,7 @@ export function onMessage(msg: Message, sender: Sender, sendResponse: Respond): 
     getStatus().then(sendResponse);
     return true;
   }
-  // 済みの記録の読み込み（拡張機能の中の読み込みの画面から）。Gofile のページの content script などからは受け付けない
+  // 済みの記録の読み込み（拡張機能の中の設定の画面から）。Gofile のページの content script などからは受け付けない
   if (msg?.type === 'importDone' && sender.url?.startsWith(browser.runtime.getURL('/'))) {
     reply(importDone(msg.done), sendResponse);
     return true;
