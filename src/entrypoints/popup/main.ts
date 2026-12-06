@@ -67,9 +67,15 @@ async function refreshStatus(): Promise<void> {
 // ---- 待ち行列 ----
 // 残りがある間だけ出す。状態の札：開いています（処理中）・待っています（上限に達した）・一時停止中
 let queuePaused = false;
+// 「開いています」から「待っています」に変わる時は storage が変わらない（タブの数で決まる）ので、
+// 残りがある間は QUEUE_POLL ごとに状況を取り直す
+const QUEUE_POLL = 2_000;
+let queuePoll: ReturnType<typeof setInterval> | undefined;
 function showQueue(q: QueueStatus | undefined): void {
   const box = $('queue');
   box.hidden = !q?.remaining;
+  if (!q?.remaining) { clearInterval(queuePoll); queuePoll = undefined; }
+  else queuePoll ??= setInterval(refreshStatus, QUEUE_POLL);
   if (!q?.remaining) return;
   queuePaused = q.paused;
   const [label, tone] = q.paused ? ['一時停止中', ''] : q.waiting ? ['待っています', 'warn'] : ['開いています', 'info'];

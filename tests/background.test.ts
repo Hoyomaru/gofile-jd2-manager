@@ -361,3 +361,18 @@ test('待ち行列: 前の仕組み（開いている途中は断る・空くま
     assert.doesNotMatch(fs.readFileSync(path.join(BACKGROUND_DIR, f), 'utf8'), /busy/, f);
   }
 });
+
+test('待ち行列: 開いたばかりで URL がまだ見えないタブも上限に数える（上限を超えて開かない）', async () => {
+  chrome.storage.sync.data.openLimit = 2;
+  chrome._state.tabs.push(gofileTab(1, 'Base11'));
+  await sendMessage(chrome, { type: 'openList', text: 'gofile.io/d/Mid111\ngofile.io/d/Over11' });
+  await waitFor(() => chrome._state.tabs.length === 2);
+  // 読み込みの途中は、URL が Gofile に見えないことがある
+  const created = chrome._state.tabs[1]!;
+  created.pendingUrl = undefined;
+  created.url = '';
+  await sleep(2000); // 間隔（1.5 秒）を過ぎても開かない
+  assert.equal(chrome._state.tabs.length, 2);
+  assert.equal(queueOf()?.items.length, 1);
+  assert.equal((await sendMessage(chrome, { type: 'status' })).queue.waiting, true);
+});

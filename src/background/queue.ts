@@ -11,7 +11,7 @@ import { contentIdFromUrl } from '@/utils/gofile';
 import {
   QUEUE_MAX, isDone, type DoneRecord, type LogEntry, type OpenQueue, type QueueItem, type QueueStatus,
 } from '@/utils/tab-cleaner';
-import { getSettings, sleep, tabUrl } from './core';
+import { getSettings, sleep, tabUrl, type Tab, type TabId } from './core';
 import { removeFromLog } from './log';
 import { allowDone } from './done';
 
@@ -91,9 +91,22 @@ export const resumeQueue = async (): Promise<void> => {
 
 export const clearQueue = () => withQueue(() => saveQueue({ items: [], paused: false }));
 
+// ---- 上限に数えるタブ ----
+// 開いている Gofile の /d/ タブに加えて、待ち行列が開いてから RECENT_MS 以内のタブも数える。
+// 開いたばかりのタブは、読み込みの途中に URL が一瞬 Gofile に見えないことがあり（実際の Chromium で起きた）、
+// その間に数えると上限を超えて開いてしまうため
+const RECENT_MS = 30_000;
+const recentlyOpened = new Map<TabId, number>();
+export function countForLimit(allTabs: Tab[]): number {
+  const now = Date.now();
+  for (const [id, at] of recentlyOpened) if (now - at > RECENT_MS) recentlyOpened.delete(id);
+  return allTabs.filter((t) => contentIdFromUrl(tabUrl(t)) || recentlyOpened.has(t.id!)).length;
+}
+
 // ---- 状況（ポップアップの表示）----
-// gofileTabs: 今開いている Gofile の /d/ タブの数（getStatus が数えたもの）
-export async function getQueueStatus(gofileTabs: number): Promise<QueueStatus> {
+// allTabs: 今開いている全部のタブ（getStatus が取ったもの）
+export async function getQueueStatus(allTabs: Tab[]): Promise<QueueStatus> {
+  const gofileTabs = countForLimit(allTabs);
   const [q, { openLimit }, live] = await Promise.all([getQueue(), getSettings(), isLive()]);
   const remaining = q.items.length;
   // 前の起動から残っていて、まださわっていない分も一時停止として出す（次にさわった時に一時停止になる）
@@ -136,7 +149,8 @@ async function openNext(): Promise<Step> {
   const q = await settled(await getQueue());
   const item = q.items[0];
   if (!item || q.paused) return 'stop';
-  const tabs = (await browser.tabs.query({})).filter((t) => contentIdFromUrl(tabUrl(t)));
+  const allTabs = await browser.tabs.query({});
+  const tabs = allTabs.filter((t) => contentIdFromUrl(tabUrl(t)));
   const id = contentIdFromUrl(item.url);
   const existing = id ? tabs.find((t) => contentIdFromUrl(tabUrl(t)) === id) : undefined;
 
@@ -147,8 +161,9 @@ async function openNext(): Promise<Step> {
     step = 'skipped';
   } else {
     const { openLimit } = await getSettings();
-    if (openLimit > 0 && tabs.length >= openLimit) return 'stop';
+    if (openLimit > 0 && countForLimit(allTabs) >= openLimit) return 'stop';
     const tab = await browser.tabs.create({ url: item.url, active: false }).catch((e: unknown) => { warn(e); return null; });
+    if (tab?.id != null) recentlyOpened.set(tab.id, Date.now());
     if (tab && item.reopen) await allowDone(tab.id!);
     step = 'opened';
   }
