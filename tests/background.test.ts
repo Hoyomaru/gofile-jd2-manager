@@ -42,8 +42,8 @@ beforeEach(async () => {
 test('openList: プロトタイプにある名前の ID を「済み」として飛ばさない', async () => {
   chrome.storage.local.data.done = { Real11: Date.now() };
   const r = await sendMessage(chrome, { type: 'openList', text: 'https://gofile.io/d/constructor\nhttps://gofile.io/d/Real11' });
-  assert.deepEqual(r.skipped, { open: 0, notFound: 0, done: 1 });
-  assert.equal(r.opened, 1);
+  assert.deepEqual(r.skipped, { open: 0, queued: 0, notFound: 0, done: 1, full: 0 });
+  assert.equal(r.queued, 1);
 });
 
 test('自動の済み整理: 済みのタブは閉じ、プロトタイプにある名前の ID のタブは閉じない', async () => {
@@ -204,7 +204,7 @@ test('右クリック: 開いた結果を、右クリックしたページに知
     { menuItemId: 'openGofileLinks', linkUrl: 'https://gofile.io/d/Page11', frameId: 0, editable: false, pageUrl: '' },
     { id: 5 } as Parameters<typeof globalThis.handleMenuClick>[1],
   );
-  assert.deepEqual(r, { opened: 0, skipped: { open: 1, notFound: 0, done: 0 }, unreadable: 0 });
+  assert.deepEqual(r, { queued: 0, skipped: { open: 1, queued: 0, notFound: 0, done: 0, full: 0 }, unreadable: 0 });
   await sleep(50);
   const toast = calls.find((c) => Array.isArray(c.args));
   assert.deepEqual(toast?.target, { tabId: 5 });
@@ -223,7 +223,141 @@ test('右クリック: Gofile のリンクが見つからなければ、そう�
     { menuItemId: 'openGofileLinks', frameId: 0, editable: false, pageUrl: '' },
     { id: 5 } as Parameters<typeof globalThis.handleMenuClick>[1],
   );
-  assert.deepEqual(r, { opened: 0, skipped: { open: 0, notFound: 0, done: 0 }, unreadable: 2 });
+  assert.deepEqual(r, { queued: 0, skipped: { open: 0, queued: 0, notFound: 0, done: 0, full: 0 }, unreadable: 2 });
   await sleep(50);
   assert.deepEqual(calls.find((c) => c.args)?.args, ['Gofile のリンクは見つかりませんでした']);
+});
+
+// ---- 待ち行列（URL をまとめて開く・右クリック・履歴の「すべて開く」）----
+// storage.local の openQueue に残し、REOPEN_GAP ずつ間隔をあけて開く。上限・一時停止・中止がある。
+// storage.session の queueLive がない（ブラウザを起動し直した・拡張機能を入れ直した）待ち行列は、開かずに一時停止にする
+
+const openedIds = () => chrome._state.tabs.map((t) => (t.pendingUrl || t.url).replace('https://gofile.io/d/', ''));
+async function waitFor(cond: () => boolean, timeout = 4000): Promise<void> {
+  for (const end = Date.now() + timeout; !cond(); await sleep(20)) {
+    if (Date.now() > end) throw new Error('時間内に条件を満たしませんでした');
+  }
+}
+const queueOf = () => chrome.storage.local.data.openQueue as { items: { url: string }[]; paused: boolean } | undefined;
+const item = (id: string) => ({ url: `https://gofile.io/d/${id}` });
+
+test('待ち行列: 開いている途中でも足せる。待ち行列にある contentId は飛ばす', async () => {
+  const r1 = await sendMessage(chrome, { type: 'openList', text: 'gofile.io/d/Que111\ngofile.io/d/Que222' });
+  const r2 = await sendMessage(chrome, { type: 'openList', text: 'gofile.io/d/Que222\ngofile.io/d/Que333' });
+  assert.equal(r1.queued, 2);
+  assert.deepEqual(r2, { queued: 1, skipped: { open: 0, queued: 1, notFound: 0, done: 0, full: 0 }, unreadable: 0 });
+  await waitFor(() => openedIds().length === 3, 6000);
+  assert.deepEqual(openedIds(), ['Que111', 'Que222', 'Que333']);
+  await waitFor(() => !queueOf());
+});
+
+test('待ち行列: 開いている Gofile のタブが上限に達している間は開かず、閉じたら次を開く', async () => {
+  chrome.storage.sync.data.openLimit = 1;
+  chrome._state.tabs.push(gofileTab(1, 'Have11'));
+  const r = await sendMessage(chrome, { type: 'openList', text: 'gofile.io/d/Next11' });
+  assert.equal(r.queued, 1);
+  await sleep(300);
+  assert.deepEqual(openedIds(), ['Have11']);
+  const st = await sendMessage(chrome, { type: 'status' });
+  assert.deepEqual(st.queue, { remaining: 1, paused: false, waiting: true, limit: 1 });
+
+  await chrome.tabs.remove(1);
+  await waitFor(() => openedIds().includes('Next11'));
+  assert.equal(queueOf(), undefined);
+});
+
+test('待ち行列: 一時停止の間は開かず、再開すると開く。中止すると空にする', async () => {
+  chrome.storage.session.data.queueLive = true;
+  chrome.storage.local.data.openQueue = { items: [item('Pau111'), item('Pau222')], paused: true };
+  chrome.tabs.onRemoved.emit(999, {});
+  await sleep(200);
+  assert.deepEqual(openedIds(), []);
+  assert.equal((await sendMessage(chrome, { type: 'status' })).queue.paused, true);
+
+  await sendMessage(chrome, { type: 'queueResume' });
+  await waitFor(() => openedIds().length === 1);
+  await sendMessage(chrome, { type: 'queuePause' });
+  await sleep(1800); // 間隔（1.5 秒）を過ぎても、止めた後は開かない
+  assert.deepEqual(openedIds(), ['Pau111']);
+  assert.equal(queueOf()?.paused, true);
+
+  await sendMessage(chrome, { type: 'queueClear' });
+  assert.equal(queueOf(), undefined);
+  assert.deepEqual((await sendMessage(chrome, { type: 'status' })).queue, { remaining: 0, paused: false, waiting: false, limit: 0 });
+});
+
+test('待ち行列: service worker が止まって起き直しても、残りを続けて開く', async () => {
+  chrome.storage.session.data.queueLive = true;
+  chrome.storage.local.data.openQueue = { items: [item('Wake11')], paused: false };
+  chrome.alarms.onAlarm.emit({ name: 'openQueue' });
+  await waitFor(() => openedIds().includes('Wake11'));
+});
+
+test('待ち行列: ブラウザを起動し直した後に残っていた分は、開かずに一時停止にする', async () => {
+  chrome.storage.local.data.openQueue = { items: [item('Boot11')], paused: false };
+  chrome.tabs.onRemoved.emit(999, {});
+  await waitFor(() => queueOf()?.paused === true);
+  await sleep(100);
+  assert.deepEqual(openedIds(), []);
+  // 再開すれば開く
+  await sendMessage(chrome, { type: 'queueResume' });
+  await waitFor(() => openedIds().includes('Boot11'));
+});
+
+test('待ち行列: 待っている間に済み・不存在・開いている状態になったものは、開く時に飛ばす', async () => {
+  chrome.storage.sync.data.openLimit = 1;
+  chrome._state.tabs.push(gofileTab(1, 'Hold11'));
+  await sendMessage(chrome, { type: 'openList', text: 'gofile.io/d/Late11\ngofile.io/d/Gone11\ngofile.io/d/Dupe11\ngofile.io/d/Keep11' });
+  chrome.storage.local.data.done = { Late11: Date.now() };
+  chrome.storage.local.data.log = [{ url: 'https://gofile.io/d/Gone11', contentId: 'Gone11', title: '', reason: 'notFound', at: Date.now() }];
+  chrome._state.tabs.push(gofileTab(2, 'Dupe11'));
+  chrome.storage.sync.data.openLimit = 3;
+  chrome.storage.onChanged.emit({ openLimit: { newValue: 3 } }, 'sync');
+  await waitFor(() => !queueOf());
+  assert.deepEqual(openedIds(), ['Hold11', 'Dupe11', 'Keep11']);
+});
+
+test('待ち行列: 履歴の「すべて開く」は済み・不存在でも開き、済みで閉じない扱いにして履歴から外す', async () => {
+  const at = Date.now();
+  chrome.storage.local.data.done = { Hist11: at };
+  const entries = [
+    { url: 'https://gofile.io/d/Hist11', contentId: 'Hist11', title: '', reason: 'done', at },
+    { url: 'https://gofile.io/d/Hist22', contentId: 'Hist22', title: '', reason: 'notFound', at: at - 1 },
+  ];
+  chrome.storage.local.data.log = entries;
+  await sendMessage(chrome, { type: 'reopen', entries, focus: false });
+  await waitFor(() => openedIds().length === 2);
+  await waitFor(() => (chrome.storage.local.data.log as unknown[]).length === 0);
+  const allowed = chrome.storage.session.data.allowDone as number[];
+  assert.deepEqual(allowed.sort(), chrome._state.tabs.map((t) => t.id).sort());
+});
+
+test('待ち行列: ↻（1 件・そのタブへ移る）は、待ち行列が上限で止まっていてもすぐ開く', async () => {
+  chrome.storage.sync.data.openLimit = 1;
+  chrome._state.tabs.push(gofileTab(1, 'Busy11'));
+  await sendMessage(chrome, { type: 'openList', text: 'gofile.io/d/Wait11' });
+  const e = { url: 'https://gofile.io/d/Now111', contentId: 'Now111', title: '', reason: 'duplicate', at: Date.now() };
+  chrome.storage.local.data.log = [e];
+  await sendMessage(chrome, { type: 'reopen', entries: [e], focus: true });
+  assert.deepEqual(openedIds(), ['Busy11', 'Now111']);
+  assert.equal(queueOf()?.items.length, 1);
+});
+
+test('待ち行列: 2,000 件を超えた分は入れない', async () => {
+  chrome.storage.sync.data.openLimit = 1;
+  chrome._state.tabs.push(gofileTab(1, 'Full11'));
+  const text = Array.from({ length: 2001 }, (_, i) => `gofile.io/d/Q${i}x`).join('\n');
+  const r = await sendMessage(chrome, { type: 'openList', text });
+  assert.equal(r.queued, 2000);
+  assert.equal(r.skipped.full, 1);
+  assert.equal(queueOf()?.items.length, 2000);
+});
+
+test('待ち行列: 前の仕組み（開いている途中は断る・空くまで待つ）が残っていない', () => {
+  for (const file of [...BACKGROUND, POPUP]) {
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /reopenState|getReopenState|openListWhenFree|reopenProgress/, file);
+  }
+  for (const f of ['open.ts', 'menu.ts', 'queue.ts']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(BACKGROUND_DIR, f), 'utf8'), /busy/, f);
+  }
 });

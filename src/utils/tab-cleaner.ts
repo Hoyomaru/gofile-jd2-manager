@@ -9,9 +9,15 @@ export interface Settings {
   autoDone: boolean;
   // 「最近閉じたタブ」を残す日数。0 = 期限なし（件数上限のみ）
   retentionDays: number;
+  // 待ち行列から開く時、開いている Gofile のタブ（/d/ のタブ、全ウィンドウ）をこの数より増やさない。0 = 上限なし
+  openLimit: number;
 }
 
-export const DEFAULTS: Settings = { autoNotFound: true, autoDedupe: true, autoRetry: true, autoDone: true, retentionDays: 7 };
+export const DEFAULTS: Settings = {
+  autoNotFound: true, autoDedupe: true, autoRetry: true, autoDone: true, retentionDays: 7, openLimit: 0,
+};
+// ポップアップで選べる上限（0 = 上限なし）
+export const OPEN_LIMITS = [0, 5, 10, 20] as const;
 // 「ダウンロード済み」として覚えておく contentId の上限（期限なし。超えたら古いものから消す）
 export const DONE_MAX = 20_000;
 const DAY = 86_400_000;
@@ -53,14 +59,40 @@ export interface Status {
   password: number;
   passwordTabs: number[];
   scan: Progress | null;
-  reopen: Progress | null;
+  queue: QueueStatus;
 }
 
-// openList メッセージの応答
+// ---- 待ち行列（URL をまとめて開く・右クリック・履歴の「すべて開く」）----
+// storage.local の openQueue。開いたものから items の先頭を外す。空になったらキーごと消す
+export const QUEUE_MAX = 2_000;
+export interface QueueItem {
+  url: string;
+  // 履歴から入れた分（開いたら履歴のこの 1 件を外し、済みでも閉じない。済み・不存在でも開く）
+  reopen?: { at: number; url: string };
+}
+export interface OpenQueue {
+  items: QueueItem[];
+  paused: boolean;
+}
+// ポップアップに出す待ち行列の状況（waiting: 開いている Gofile のタブが上限に達して待っている）
+export interface QueueStatus {
+  remaining: number;
+  paused: boolean;
+  waiting: boolean;
+  limit: number;
+}
+
+// openList メッセージの応答（queued: 待ち行列に入れた数）
+export interface OpenSkipped {
+  open: number; // もう開いている（一覧の中で同じ contentId が 2 回目以降のものも）
+  queued: number; // もう待ち行列にある
+  notFound: number; // 履歴で不存在
+  done: number; // 済み
+  full: number; // 待ち行列の上限（QUEUE_MAX）を超えた
+}
 export type OpenListResult =
-  | { busy: true }
   | { error: string }
-  | { opened: number; skipped: { open: number; notFound: number; done: number }; unreadable: number };
+  | { queued: number; skipped: OpenSkipped; unreadable: number };
 
 // tooMany メッセージの応答（off: 自動の再試行がオフ / delay: null で中止 / delay ミリ秒後に再読み込み）
 export type TooManyReply = { off: true } | { delay: null; max: number } | { delay: number; attempt: number; max: number };
@@ -77,14 +109,15 @@ export const isDone = (done: DoneRecord | null | undefined, id: string): boolean
 // まとめて開いた結果の文。ポップアップの「URL をまとめて開く」と、右クリックで開いた時のページへの知らせで使う
 export function openResultText(r: OpenListResult | null | undefined): string {
   if (!r) return '開けませんでした（応答がありません）。拡張機能を再読み込みしてから、もう一度試してください。';
-  if ('busy' in r) return 'ほかのタブを開いている途中です。終わってからもう一度押してください。';
   if ('error' in r) return `開けませんでした（${r.error}）。`;
   const skip = [
     r.skipped.open && `開いている ${r.skipped.open}`,
+    r.skipped.queued && `待ち行列にある ${r.skipped.queued}`,
     r.skipped.notFound && `不存在 ${r.skipped.notFound}`,
     r.skipped.done && `済み ${r.skipped.done}`,
+    r.skipped.full && `上限（${QUEUE_MAX} 件）を超えた ${r.skipped.full}`,
   ].filter(Boolean);
-  let text = r.opened ? `${r.opened} 件を順に開きます` : '開くものはありませんでした';
+  let text = r.queued ? `${r.queued} 件を待ち行列に入れました` : '開くものはありませんでした';
   if (skip.length) text += `。飛ばした分：${skip.join('・')}`;
   if (r.unreadable) text += `。読み取れなかった行 ${r.unreadable} 件`;
   return text;

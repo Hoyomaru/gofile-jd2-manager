@@ -9,6 +9,7 @@ import { importDone, markDone } from './done';
 import { forgetRetry, handleTooMany, retryGaveUp } from './retry';
 import { setPassword } from './password';
 import { openList, startReopen } from './open';
+import { clearQueue, pauseQueue, resumeQueue } from './queue';
 import { startScan } from './scan';
 import { getStatus } from './status';
 
@@ -77,6 +78,12 @@ export function onMessage(msg: Message, sender: Sender, sendResponse: Respond): 
   }
   if (msg?.type === 'openList') {
     reply(openList(String(msg.text || '')), sendResponse);
+    return true;
+  }
+  // 待ち行列の一時停止・再開・中止（ポップアップ）
+  if (msg?.type === 'queuePause' || msg?.type === 'queueResume' || msg?.type === 'queueClear') {
+    const run = msg.type === 'queuePause' ? pauseQueue : msg.type === 'queueResume' ? resumeQueue : clearQueue;
+    reply(run().then(() => ({})), sendResponse);
     return true;
   }
   if (msg?.type === 'retryGaveUp') {

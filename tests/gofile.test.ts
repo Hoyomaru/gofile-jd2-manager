@@ -181,12 +181,15 @@ test('probe: パスワードの入力待ち', () => {
 });
 
 test('tabCleaner: 既定値と上限', () => {
+  assert.equal(tabCleaner.QUEUE_MAX, 2000);
+  assert.deepEqual([...tabCleaner.OPEN_LIMITS], [0, 5, 10, 20]);
   assert.deepEqual(tabCleaner.DEFAULTS, {
     autoNotFound: true,
     autoDedupe: true,
     autoRetry: true,
     autoDone: true,
     retentionDays: 7,
+    openLimit: 0,
   });
   assert.ok(tabCleaner.DONE_MAX > 0);
   assert.ok(tabCleaner.RETRY_MAX > 0);
@@ -215,12 +218,15 @@ test('isDone: 自分のキーだけを見て、プロトタイプにある名前
 });
 
 // ---- まとめて開いた結果の文（ポップアップと右クリックの知らせで同じものを使う）----
-test('openResultText: 開いた数・飛ばした数・読めなかった行を 1 文にする', () => {
-  assert.equal(tabCleaner.openResultText({ opened: 2, skipped: { open: 1, notFound: 0, done: 3 }, unreadable: 1 }),
-    '2 件を順に開きます。飛ばした分：開いている 1・済み 3。読み取れなかった行 1 件');
-  assert.equal(tabCleaner.openResultText({ opened: 0, skipped: { open: 0, notFound: 2, done: 0 }, unreadable: 0 }),
+const skipped = (s: Partial<Record<'open' | 'queued' | 'notFound' | 'done' | 'full', number>>) =>
+  ({ open: 0, queued: 0, notFound: 0, done: 0, full: 0, ...s });
+test('openResultText: 待ち行列に入れた数・飛ばした数・読めなかった行を 1 文にする', () => {
+  assert.equal(tabCleaner.openResultText({ queued: 2, skipped: skipped({ open: 1, done: 3 }), unreadable: 1 }),
+    '2 件を待ち行列に入れました。飛ばした分：開いている 1・済み 3。読み取れなかった行 1 件');
+  assert.equal(tabCleaner.openResultText({ queued: 0, skipped: skipped({ notFound: 2 }), unreadable: 0 }),
     '開くものはありませんでした。飛ばした分：不存在 2');
-  assert.equal(tabCleaner.openResultText({ busy: true }), 'ほかのタブを開いている途中です。終わってからもう一度押してください。');
+  assert.equal(tabCleaner.openResultText({ queued: 1, skipped: skipped({ queued: 2, full: 5 }), unreadable: 0 }),
+    '1 件を待ち行列に入れました。飛ばした分：待ち行列にある 2・上限（2000 件）を超えた 5');
   assert.equal(tabCleaner.openResultText({ error: 'x' }), '開けませんでした（x）。');
   assert.match(tabCleaner.openResultText(null), /応答がありません/);
 });

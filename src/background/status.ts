@@ -6,7 +6,7 @@ import { tabUrl, type Tab } from './core';
 import { groupByContent, splitDuplicates } from './dedupe';
 import { getRetryMap } from './retry';
 import { getPasswordMap } from './password';
-import { getReopenState } from './open';
+import { getQueueStatus } from './queue';
 import { getScanState } from './scan';
 
 // タブの状況。バッジはタブが変わるたびに数えるので、済みの記録（最大 2 万件）は読まない
@@ -33,7 +33,7 @@ export async function getStatus(): Promise<Status> {
     password: passwordTabs.length,
     passwordTabs,
     scan: getScanState(),
-    reopen: getReopenState(),
+    queue: await getQueueStatus(tabs.length),
   };
 }
 

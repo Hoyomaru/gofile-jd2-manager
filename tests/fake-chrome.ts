@@ -148,7 +148,7 @@ export function createFakeChrome() {
       async update(id: number) { return { id }; },
     },
     scripting: { executeScript: (...args: unknown[]) => state.executeScript(...args) },
-    alarms: { create() {}, onAlarm: event() },
+    alarms: { create() {}, async clear() { return true; }, onAlarm: event() },
     contextMenus: {
       onClicked: event(),
       removeAll: (cb?: () => void) => cb?.(),

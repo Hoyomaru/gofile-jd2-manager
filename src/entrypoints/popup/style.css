@@ -163,6 +163,16 @@ h2 { font-size: var(--fs-m); font-weight: 600; margin: 0; }
 .result { font-size: var(--fs-s); color: var(--muted); margin-top: 6px; }
 .result:empty { display: none; }
 .retry-again { margin-top: 8px; }
+/* 待ち行列（残りがある間だけ出す）。状態は札の色で：開いている = 処理中 / 上限で待つ = 待ち / 一時停止 = それ以外 */
+.queue {
+  display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 4px 4px 10px;
+  border: 1px solid var(--border); border-radius: var(--r-m);
+}
+.queue[hidden] { display: none; }
+.queue-text { flex: 1; min-width: 0; font-size: var(--fs-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.queue-text b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.queue .btn.ghost { flex: none; }
+body:has(#queue:not([hidden])) #log { max-height: 160px; }
 /* ボタンが出ている間は、その分だけ履歴を短くしてポップアップの高さを 600px 以内に保つ */
 body:has(.retry-again:not([hidden])) #log { max-height: 160px; }
 body:has(#retryGaveUp:not([hidden])):has(#gotoPassword:not([hidden])) #log { max-height: 116px; }
@@ -226,7 +236,8 @@ body:has(#retryGaveUp:not([hidden])):has(#gotoPassword:not([hidden])) #log { max
   background: var(--soft); border: 1px solid var(--border); border-radius: var(--r-s); padding: 6px 8px;
 }
 .open-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-.open-count { font-size: var(--fs-s); color: var(--muted); }
+.open-count { flex: 1; font-size: var(--fs-s); color: var(--muted); }
+.open-limit { display: flex; align-items: center; gap: 4px; font-size: var(--fs-s); color: var(--muted); }
 /* 自動処理か URL をまとめて開く欄を開いている間は履歴を隠して、ポップアップの高さを 600px 以内に保つ（たためば戻る）。
    2 つの欄は同時には開かない（main.ts）。高さは E2E テストで見張っている */
 body:has(.auto[open]) .history { display: none; }

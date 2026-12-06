@@ -5,7 +5,7 @@
 import { browser } from 'wxt/browser';
 import { RETRY_MAX, type TooManyReply } from '@/utils/tab-cleaner';
 import { enqueue, getSettings, sleep, type TabId } from './core';
-import { REOPEN_GAP } from './open';
+import { REOPEN_GAP } from './queue';
 
 const RETRY_BASE = 10_000;
 const RETRY_GAP = 2_000;

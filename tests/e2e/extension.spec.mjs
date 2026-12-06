@@ -87,7 +87,7 @@ test('ポップアップ: 貼った URL を数え、開いているものを飛�
   ].join('\n'));
   await expect(popup.locator('#openCount')).toHaveText('3 件・読み取れない行 1');
   await popup.click('#openGo');
-  await expect(popup.locator('#openResult')).toHaveText('2 件を順に開きます。飛ばした分：開いている 1。読み取れなかった行 1 件');
+  await expect(popup.locator('#openResult')).toHaveText('2 件を待ち行列に入れました。飛ばした分：開いている 1。読み取れなかった行 1 件');
   await expect.poll(() => gofileTabUrls(sw), { timeout: 10_000 }).toEqual([
     'https://gofile.io/d/New11111', 'https://gofile.io/d/New22222', 'https://gofile.io/d/Open1111',
   ]);
@@ -140,9 +140,9 @@ test('右クリック: ページの Gofile リンクをまとめて開く（ほ�
   await expect(page).toHaveTitle('Links111 · Gofile');
   const tab = (await allTabs(sw)).find((t) => t.url === 'https://gofile.io/d/Links111');
   const r = await sw.evaluate((tabId) => self.handleMenuClick({ menuItemId: 'openGofileLinks', frameId: 0 }, { id: tabId }), tab.id);
-  expect(r).toMatchObject({ opened: 2, skipped: { open: 0, notFound: 0, done: 0 } });
+  expect(r).toMatchObject({ queued: 2, skipped: { open: 0, queued: 0, notFound: 0, done: 0, full: 0 } });
   // 結果は右クリックしたページの右下に出す
-  await expect(page.locator('#gofile-tab-cleaner-toast [role=status]')).toHaveText('Gofile Tab Cleaner：2 件を順に開きます');
+  await expect(page.locator('#gofile-tab-cleaner-toast [role=status]')).toHaveText('Gofile Tab Cleaner：2 件を待ち行列に入れました');
   await expect.poll(() => gofileTabUrls(sw), { timeout: 10_000 }).toEqual([
     'https://gofile.io/d/Link1111', 'https://gofile.io/d/Link2222#file=abc-123', 'https://gofile.io/d/Links111',
   ]);
@@ -235,6 +235,11 @@ test('ポップアップ: どの欄を開いても高さが 600px に収まる',
   // 再試行の中止とパスワード待ちのボタン、2 行の結果が出ている時（いちばん高い時）
   await popup.evaluate(() => {
     for (const id of ['retryGaveUp', 'gotoPassword']) { const b = document.getElementById(id); b.hidden = false; b.textContent = 'ボタン'; }
+    // 待ち行列の行も出ている時
+    document.getElementById('queue').hidden = false;
+    document.getElementById('queueState').textContent = '待っています';
+    document.getElementById('queueText').textContent = '残り 1999 件（同時に 20 タブまで）';
+    document.getElementById('queueToggle').textContent = '一時停止';
     document.getElementById('result').textContent = '前回の整理（たった今）：重複 0 件・不存在 1 件を閉じました。確認できなかった 3 件はそのままです';
   });
   expect(await height()).toBeLessThanOrEqual(600);
@@ -256,4 +261,71 @@ test('ポップアップ: 「○分前」を書き換えても、↻ にあて�
   await popup.clock.runFor(61_000);
   await expect(popup.locator('#log .meta')).toHaveText('Time1111 · 3分前');
   await expect(popup.locator('#log .reopen')).toBeFocused();
+});
+
+// ---- 待ち行列 ----
+const queueOf = async (sw) => (await storageGet(sw, 'local', 'openQueue')).openQueue;
+
+test('待ち行列: Gofile のタブが上限に達している間は待ち、タブを閉じたら次を開く', async ({ context, sw, extensionId }) => {
+  const pages = [];
+  for (const id of ['Have1111', 'Have2222', 'Have3333', 'Have4444']) pages.push(await openGofile(context, id));
+  const popup = await openPopup(context, extensionId);
+  await popup.click('#openBox > summary');
+  await popup.selectOption('#openLimit', '5');
+  await expect.poll(async () => (await storageGet(sw, 'sync', 'openLimit')).openLimit).toBe(5);
+  await popup.fill('#openText', ['gofile.io/d/Wait1111', 'gofile.io/d/Wait2222'].join('\n'));
+  await popup.click('#openGo');
+  await expect(popup.locator('#openResult')).toHaveText('2 件を待ち行列に入れました');
+  await expect.poll(() => gofileTabUrls(sw)).toContain('https://gofile.io/d/Wait1111');
+  await expect(popup.locator('#queueState')).toHaveText('待っています');
+  await expect(popup.locator('#queueText')).toHaveText('残り 1 件（同時に 5 タブまで）');
+  await popup.waitForTimeout(2000); // 間隔（1.5 秒）を過ぎても開かない
+  expect(await gofileTabUrls(sw)).not.toContain('https://gofile.io/d/Wait2222');
+
+  await pages[0].close();
+  await expect.poll(() => gofileTabUrls(sw)).toContain('https://gofile.io/d/Wait2222');
+  await expect(popup.locator('#queue')).toBeHidden();
+  expect(await queueOf(sw)).toBeUndefined();
+});
+
+test('待ち行列: ポップアップで一時停止・再開・中止できる', async ({ context, sw, extensionId }) => {
+  const items = ['Paus1111', 'Paus2222', 'Paus3333', 'Paus4444'].map((id) => ({ url: `https://gofile.io/d/${id}` }));
+  await storageSet(sw, 'session', { queueLive: true });
+  await storageSet(sw, 'local', { openQueue: { items, paused: true } });
+  const popup = await openPopup(context, extensionId);
+  await expect(popup.locator('#queueState')).toHaveText('一時停止中');
+  await expect(popup.locator('#queueText')).toHaveText('残り 4 件');
+  await popup.waitForTimeout(500);
+  expect(await gofileTabUrls(sw)).toEqual([]);
+
+  await popup.click('#queueToggle'); // 再開
+  await expect.poll(async () => (await gofileTabUrls(sw)).length).toBeGreaterThan(0);
+  await expect(popup.locator('#queueToggle')).toHaveText('一時停止');
+  await popup.click('#queueToggle'); // 一時停止
+  await expect(popup.locator('#queueState')).toHaveText('一時停止中');
+  const opened = (await gofileTabUrls(sw)).length;
+  await popup.waitForTimeout(2000);
+  expect(await gofileTabUrls(sw)).toHaveLength(opened);
+  expect((await queueOf(sw)).items).toHaveLength(4 - opened);
+
+  await popup.click('#queueClear');
+  await expect(popup.locator('#queueClear')).toHaveText('もう一度で中止');
+  await popup.click('#queueClear');
+  await expect(popup.locator('#queue')).toBeHidden();
+  expect(await queueOf(sw)).toBeUndefined();
+});
+
+test('待ち行列: 履歴の「すべて開く」は待ち行列に入れ、開いた分を履歴から外す', async ({ context, sw, extensionId }) => {
+  const at = Date.now();
+  await storageSet(sw, 'local', { log: [
+    { url: 'https://gofile.io/d/Again111', contentId: 'Again111', title: '', reason: 'duplicate', at },
+    { url: 'https://gofile.io/d/Again222', contentId: 'Again222', title: '', reason: 'duplicate', at: at - 1 },
+  ] });
+  const popup = await openPopup(context, extensionId);
+  await popup.click('#reopenAll');
+  await expect.poll(() => gofileTabUrls(sw), { timeout: 10_000 }).toEqual([
+    'https://gofile.io/d/Again111', 'https://gofile.io/d/Again222',
+  ]);
+  await expect.poll(() => logOf(sw)).toEqual([]);
+  await expect(popup.locator('#queue')).toBeHidden();
 });
