@@ -3,8 +3,8 @@
 // ページの中を読むのは右クリックした時だけ（activeTab）。読めないページ（chrome:// など）では選択した文字だけを使う。
 import { browser, type Browser } from 'wxt/browser';
 import { openResultText, type OpenListResult } from '@/utils/tab-cleaner';
-import { sleep, type Tab, type TabId } from './core';
-import { getReopenState, openList } from './open';
+import type { Tab, TabId } from './core';
+import { openList } from './open';
 
 const MENU_ID = 'openGofileLinks';
 
@@ -45,25 +45,6 @@ function collectLinks(): string {
   return lines.join('\n');
 }
 
-// 前の開き直しが終わるのを待ってから開く（右クリックには結果を返す先がないので、断らずに待つ）
-// 続けて何回か頼まれた時に、空いた瞬間に取り合って後の分が断られないよう、頼まれた順に 1 本の列に並べる。
-// 拾うのは文章なので、ID だけの行は受け付けない（「Mirror1」のような語を開かないように）
-const MENU_WAIT_MAX = 30 * 60_000;
-let menuChain: Promise<unknown> = Promise.resolve();
-function openListWhenFree(text: string): Promise<OpenListResult | undefined> {
-  const run = async (): Promise<OpenListResult | undefined> => {
-    for (const end = Date.now() + MENU_WAIT_MAX; Date.now() < end; await sleep(1000)) {
-      if (getReopenState()) continue;
-      const r = await openList(text, { bareIds: false });
-      if (!('busy' in r)) return r; // 履歴の「すべて開く」などが先に始まっていたら、また待つ
-    }
-    return undefined;
-  };
-  const next = menuChain.then(run, run);
-  menuChain = next.catch(() => {});
-  return next;
-}
-
 export async function handleMenuClick(info: Browser.contextMenus.OnClickData, tab?: Tab): Promise<OpenListResult | undefined> {
   if (info.menuItemId !== MENU_ID) return undefined;
   let text = info.linkUrl || '';
@@ -77,19 +58,21 @@ export async function handleMenuClick(info: Browser.contextMenus.OnClickData, ta
     if (tab?.id != null) showToast(tab.id, NO_LINKS);
     return undefined;
   }
-  const r = await openListWhenFree(text);
+  // 待ち行列に入れる（開いている途中でも、頼んだ順に後ろへ足す）。
+  // 拾うのは文章なので、ID だけの行は受け付けない（「Mirror1」のような語を開かないように）
+  const r = await openList(text, { bareIds: false });
   // 右クリックには結果を返す先がないので、右クリックしたページに出す（読めないページでは出さない）。
   // 拾うのはページのリンクと文字なので、Gofile 以外のリンクなどを「読み取れなかった行」としては数えない
   if (r && tab?.id != null) {
-    showToast(tab.id, !('opened' in r) ? openResultText(r)
-      : !r.opened && !hasSkipped(r) ? NO_LINKS
+    showToast(tab.id, !('queued' in r) ? openResultText(r)
+      : !r.queued && !hasSkipped(r) ? NO_LINKS
       : openResultText({ ...r, unreadable: 0 }));
   }
   return r;
 }
 
 const NO_LINKS = 'Gofile のリンクは見つかりませんでした';
-const hasSkipped = (r: { skipped: Record<string, number> }) => Object.values(r.skipped).some(Boolean);
+const hasSkipped = (r: { skipped: object }) => Object.values(r.skipped).some(Boolean);
 
 // 右クリックしたページの右下に、結果を数秒だけ出す（activeTab で入れる。chrome:// などでは失敗するので出さない）
 function showToast(tabId: TabId, message: string): void {

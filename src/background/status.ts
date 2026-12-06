@@ -6,13 +6,14 @@ import { tabUrl, type Tab } from './core';
 import { groupByContent, splitDuplicates } from './dedupe';
 import { getRetryMap } from './retry';
 import { getPasswordMap } from './password';
-import { getReopenState } from './open';
+import { getQueueStatus } from './queue';
 import { getScanState } from './scan';
 
 // タブの状況。バッジはタブが変わるたびに数えるので、済みの記録（最大 2 万件）は読まない
 // （済みの件数は設定の画面が storage から直接数える）
 export async function getStatus(): Promise<Status> {
-  const tabs = (await browser.tabs.query({})).filter((t) => contentIdFromUrl(tabUrl(t)));
+  const allTabs = await browser.tabs.query({});
+  const tabs = allTabs.filter((t) => contentIdFromUrl(tabUrl(t)));
   // 閉じられる重複タブの数（ピン留めは閉じないので数えない）
   let duplicates = 0;
   for (const list of groupByContent(tabs).values()) duplicates += splitDuplicates(list).dups.length;
@@ -33,7 +34,7 @@ export async function getStatus(): Promise<Status> {
     password: passwordTabs.length,
     passwordTabs,
     scan: getScanState(),
-    reopen: getReopenState(),
+    queue: await getQueueStatus(allTabs),
   };
 }
 

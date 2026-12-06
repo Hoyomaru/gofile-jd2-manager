@@ -33,6 +33,13 @@
     <div id="result" class="result" aria-live="polite"></div>
     <button id="retryGaveUp" class="btn wide retry-again" hidden></button>
     <button id="gotoPassword" class="btn wide retry-again" hidden></button>
+    <div id="queue" class="queue" role="group" aria-label="待ち行列" hidden>
+      <span class="tag" id="queueState" aria-live="polite"></span>
+      <span class="queue-text" id="queueText"></span>
+      <button id="queueToggle" class="btn ghost"></button>
+      <button id="queueClear" class="btn ghost danger-text" data-confirm="もう一度で中止"
+        title="残りを開かずに待ち行列を空にします">中止</button>
+    </div>
   </section>
 
   <details class="auto" id="auto">
@@ -88,6 +95,15 @@
         placeholder="https://gofile.io/d/… または ID を 1 行に 1 つ&#10;文の中の URL も拾います"></textarea>
       <div class="open-actions">
         <span class="open-count" id="openCount" aria-live="polite"></span>
+        <label class="open-limit" title="開いている Gofile のタブがこの数に達している間は、閉じるまで次を開きません">
+          同時に
+          <select id="openLimit" class="select">
+            <option value="0">上限なし</option>
+            <option value="5">5 タブ</option>
+            <option value="10">10 タブ</option>
+            <option value="20">20 タブ</option>
+          </select>
+        </label>
         <button id="openGo" class="btn primary" disabled>開く</button>
       </div>
       <div class="result" id="openResult" aria-live="polite"></div>
@@ -98,7 +114,7 @@
     <div class="history-head">
       <h2>最近閉じたタブ</h2>
       <div class="actions">
-        <button id="reopenAll" class="btn ghost" title="表示中の履歴をすべて開き直します（混雑を避けるため少しずつ開きます）">すべて開く</button>
+        <button id="reopenAll" class="btn ghost" title="表示中の履歴を待ち行列に入れて、少しずつ開き直します">すべて開く</button>
         <button id="clear" class="btn ghost danger-text" data-confirm="もう一度押すと消します">履歴を消す</button>
       </div>
     </div>

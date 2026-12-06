@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { contentIdFromUrl, nameFromTitle, parseGofileList } from '@/utils/gofile';
 import {
   DEFAULTS, RETRY_MAX, withinRetention, openResultText,
-  type LogEntry, type OpenListResult, type Progress, type ScanResult, type Settings, type Status,
+  type LogEntry, type OpenListResult, type Progress, type QueueStatus, type ScanResult, type Settings, type Status,
 } from '@/utils/tab-cleaner';
 import { confirmTwice } from '@/utils/confirm-twice';
 
@@ -61,7 +61,35 @@ async function refreshStatus(): Promise<void> {
     ? `パスワード待ちの ${passwordTabs.length} タブへ順に移る`
     : 'パスワード待ちのタブへ移る';
   showProgress(st.scan);
-  showReopen(st.reopen ?? null);
+  showQueue(st.queue);
+}
+
+// ---- 待ち行列 ----
+// 残りがある間だけ出す。状態の札：開いています（処理中）・待っています（上限に達した）・一時停止中
+let queuePaused = false;
+// 「開いています」から「待っています」に変わる時は storage が変わらない（タブの数で決まる）ので、
+// 残りがある間は QUEUE_POLL ごとに状況を取り直す
+const QUEUE_POLL = 2_000;
+let queuePoll: ReturnType<typeof setInterval> | undefined;
+function showQueue(q: QueueStatus | undefined): void {
+  const box = $('queue');
+  box.hidden = !q?.remaining;
+  if (!q?.remaining) { clearInterval(queuePoll); queuePoll = undefined; }
+  else queuePoll ??= setInterval(refreshStatus, QUEUE_POLL);
+  if (!q?.remaining) return;
+  queuePaused = q.paused;
+  const [label, tone] = q.paused ? ['一時停止中', ''] : q.waiting ? ['待っています', 'warn'] : ['開いています', 'info'];
+  const state = $('queueState');
+  state.className = `tag ${tone}`;
+  state.textContent = label;
+  const text = $('queueText');
+  text.textContent = `残り ${q.remaining} 件${q.limit ? ` · 上限 ${q.limit} タブ` : ''}`;
+  text.title = q.paused
+    ? '「再開」を押すと続きを開きます（ブラウザを起動し直した時も、ここで止まります）'
+    : q.waiting
+      ? `開いている Gofile のタブが ${q.limit} 個あるので、閉じたら次を開きます`
+      : '約1.5秒ずつ間隔をあけて、後ろで開いています（ポップアップを閉じても続きます）';
+  button('queueToggle').textContent = q.paused ? '再開' : '一時停止';
 }
 
 function showProgress(scan: Progress | null): void {
@@ -157,7 +185,7 @@ function renderLog(): void {
     li.append(tag, info, btn);
     ul.append(li);
   }
-  showReopen(reopenState);
+  button('reopenAll').disabled = !visibleEntries().length;
 }
 
 const visibleEntries = () => (filter === 'all' ? log : log.filter((e) => e.reason === filter));
@@ -173,20 +201,8 @@ function refreshTimes(): void {
   }
 }
 
-// 開き直している間は、終わるまで「すべて開く」と ↻ を押せなくし、進み具合を表示する
-// （background は開き直しを1つずつしか受け付けない）
-let reopenState: Progress | null = null;
-function showReopen(state: Progress | null): void {
-  reopenState = state;
-  const all = button('reopenAll');
-  all.disabled = !!state || !visibleEntries().length;
-  all.textContent = state && state.total > 1 ? `開いています… ${state.done} / ${state.total}` : 'すべて開く';
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#log .reopen')) b.disabled = !!state;
-  button('openGo').disabled = !!state || !parseGofileList($<HTMLTextAreaElement>('openText').value).urls.length;
-}
-
-// 開き直す。実際の処理は background が行う（まとめて開く時は間隔をあけるので、
-// ポップアップを閉じても最後まで開けるように）。
+// 開き直す。実際の処理は background が行う（↻ はすぐ開いてそのタブへ移る。
+// 「すべて開く」は待ち行列に入れ、間隔をあけて後ろで開く。ポップアップを閉じても続く）。
 const reopen = (entries: LogEntry[], focus: boolean) =>
   browser.runtime.sendMessage({ type: 'reopen', entries, focus }).catch(() => {});
 
@@ -213,6 +229,11 @@ async function init(): Promise<void> {
   // 保存期間は設定の画面で変える。ここでは期限切れの履歴を表示から外すのに使う
   retentionDays = Number(s.retentionDays);
   renderAutoSummary();
+  // 待ち行列から同時に開いておく Gofile タブの上限（URL をまとめて開く欄）
+  const limit = $<HTMLSelectElement>('openLimit');
+  limit.value = String(s.openLimit);
+  if (limit.selectedIndex < 0) limit.value = '0';
+  limit.addEventListener('change', () => { browser.storage.sync.set({ openLimit: Number(limit.value) }); });
 
   const data = (await browser.storage.local.get(['log', 'lastScan'])) as { log?: LogEntry[]; lastScan?: ScanResult };
   setLog(data.log || []);
@@ -223,6 +244,10 @@ async function init(): Promise<void> {
   // 自動クローズや整理で履歴が変わった時、再試行の状況が変わった時に表示を更新
   browser.storage.onChanged.addListener(async (changes, area) => {
     if (area === 'session' && (changes.retry || changes.password)) { refreshStatus(); return; }
+    if (area === 'sync' && changes.openLimit) {
+      $<HTMLSelectElement>('openLimit').value = String(changes.openLimit.newValue ?? DEFAULTS.openLimit);
+      refreshStatus();
+    }
     if (area === 'sync' && changes.retentionDays) {
       retentionDays = Number(changes.retentionDays.newValue ?? DEFAULTS.retentionDays);
       const d = (await browser.storage.local.get('log')) as { log?: LogEntry[] };
@@ -233,11 +258,11 @@ async function init(): Promise<void> {
     if (area !== 'local') return;
     if (changes.log) { setLog((changes.log.newValue as LogEntry[] | undefined) || []); renderLog(); refreshStatus(); }
     if (changes.lastScan) showResult(changes.lastScan.newValue as ScanResult | undefined);
+    if (changes.openQueue) refreshStatus();
   });
 
-  browser.runtime.onMessage.addListener((msg: { type?: string; scan?: Progress | null; reopen?: Progress | null }) => {
+  browser.runtime.onMessage.addListener((msg: { type?: string; scan?: Progress | null }) => {
     if (msg?.type === 'progress') { showProgress(msg.scan ?? null); if (!msg.scan) refreshStatus(); }
-    if (msg?.type === 'reopenProgress') showReopen(msg.reopen ?? null);
   });
 
   // 「○分前」の表示を更新
@@ -324,7 +349,7 @@ function disarmOpen(): void {
 function renderOpenCount(): void {
   disarmOpen();
   const { urls, skipped } = parseGofileList(openText.value);
-  openGo.disabled = !urls.length || !!reopenState;
+  openGo.disabled = !urls.length;
   $('openCount').textContent = urls.length || skipped
     ? `${urls.length} 件${skipped ? `・読み取れない行 ${skipped}` : ''}`
     : '';
@@ -342,8 +367,15 @@ openGo.addEventListener('click', async () => {
   disarmOpen();
   const r = (await browser.runtime.sendMessage({ type: 'openList', text }).catch(() => null)) as OpenListResult | null;
   $('openResult').textContent = openResultText(r);
-  if (r && !('busy' in r) && !('error' in r)) { openText.value = ''; renderOpenCount(); }
+  if (r && !('error' in r)) { openText.value = ''; renderOpenCount(); }
+  refreshStatus();
 });
+
+// 待ち行列の一時停止・再開・中止（background が storage を書き換え、その変化で表示が変わる）
+button('queueToggle').addEventListener('click', () => {
+  browser.runtime.sendMessage({ type: queuePaused ? 'queueResume' : 'queuePause' }).catch(() => {});
+});
+confirmTwice(button('queueClear'), () => { browser.runtime.sendMessage({ type: 'queueClear' }).catch(() => {}); });
 
 // 履歴の書き込みは background が 1 本の列で行うので、消すのも background に頼む（storage を直接書かない）
 confirmTwice(button('clear'), () => { browser.runtime.sendMessage({ type: 'clearLog' }).catch(() => {}); });

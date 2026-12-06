@@ -7,7 +7,8 @@
 //   auto-clean 自動の整理（重複・済み）をまとめて動かす
 //   retry      Too many requests の再試行
 //   password   パスワード待ちの記録
-//   open       履歴から開き直す・一覧のリンクをまとめて開く
+//   open       履歴から開き直す・一覧のリンクをまとめて開く（待ち行列に入れる）
+//   queue      待ち行列（storage に残し、上限と間隔を守って開く）
 //   menu       右クリックメニュー
 //   scan       手動の一括整理
 //   status     ポップアップの状況とアイコンのバッジ
@@ -22,6 +23,7 @@ import { autoCleanSoon } from '@/background/auto-clean';
 import { forgetRetry } from '@/background/retry';
 import { setPassword } from '@/background/password';
 import { createMenu, handleMenuClick } from '@/background/menu';
+import { QUEUE_ALARM, pumpQueue } from '@/background/queue';
 import { initBadge, updateBadgeSoon } from '@/background/status';
 import { onMessage } from '@/background/messages';
 
@@ -47,9 +49,13 @@ function main(): void {
     createMenu();
   });
   browser.runtime.onStartup.addListener(() => { ensureAlarm(); enqueue(pruneLog); });
-  browser.alarms.onAlarm.addListener((a) => { if (a.name === PRUNE_ALARM) enqueue(pruneLog); });
+  browser.alarms.onAlarm.addListener((a) => {
+    if (a.name === PRUNE_ALARM) enqueue(pruneLog);
+    if (a.name === QUEUE_ALARM) void pumpQueue();
+  });
   browser.storage.onChanged.addListener((changes, area) => {
     if (area === 'sync' && changes.retentionDays) enqueue(pruneLog);
+    if (area === 'sync' && changes.openLimit) void pumpQueue();
   });
 
   browser.tabs.onCreated.addListener(updateBadgeSoon);
@@ -68,6 +74,12 @@ function main(): void {
     const id = changeInfo.url && contentIdFromUrl(changeInfo.url);
     if (id) autoCleanSoon(id);
   });
+
+  // 待ち行列：タブが閉じた・別のページへ移った（Gofile のタブが減ったかもしれない）時に続きを開く。
+  // service worker が起きた時にも、止まる前の続きを開く（ブラウザを起動し直した後の分は一時停止にする）
+  browser.tabs.onRemoved.addListener(() => { void pumpQueue(); });
+  browser.tabs.onUpdated.addListener((_tabId, changeInfo) => { if (changeInfo.url) void pumpQueue(); });
+  void pumpQueue();
 
   browser.tabs.onRemoved.addListener((tabId) => {
     enqueue(() => forgetRetry(tabId));
