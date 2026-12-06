@@ -77,7 +77,7 @@ function showQueue(q: QueueStatus | undefined): void {
   state.className = `tag ${tone}`;
   state.textContent = label;
   const text = $('queueText');
-  text.textContent = `残り ${q.remaining} 件${q.limit ? `（同時に ${q.limit} タブまで）` : ''}`;
+  text.textContent = `残り ${q.remaining} 件${q.limit ? ` · 上限 ${q.limit} タブ` : ''}`;
   text.title = q.paused
     ? '「再開」を押すと続きを開きます（ブラウザを起動し直した時も、ここで止まります）'
     : q.waiting

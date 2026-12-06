@@ -238,7 +238,7 @@ test('ポップアップ: どの欄を開いても高さが 600px に収まる',
     // 待ち行列の行も出ている時
     document.getElementById('queue').hidden = false;
     document.getElementById('queueState').textContent = '待っています';
-    document.getElementById('queueText').textContent = '残り 1999 件（同時に 20 タブまで）';
+    document.getElementById('queueText').textContent = '残り 1999 件 · 上限 20 タブ';
     document.getElementById('queueToggle').textContent = '一時停止';
     document.getElementById('result').textContent = '前回の整理（たった今）：重複 0 件・不存在 1 件を閉じました。確認できなかった 3 件はそのままです';
   });
@@ -278,7 +278,7 @@ test('待ち行列: Gofile のタブが上限に達している間は待ち、�
   await expect(popup.locator('#openResult')).toHaveText('2 件を待ち行列に入れました');
   await expect.poll(() => gofileTabUrls(sw)).toContain('https://gofile.io/d/Wait1111');
   await expect(popup.locator('#queueState')).toHaveText('待っています');
-  await expect(popup.locator('#queueText')).toHaveText('残り 1 件（同時に 5 タブまで）');
+  await expect(popup.locator('#queueText')).toHaveText('残り 1 件 · 上限 5 タブ');
   await popup.waitForTimeout(2000); // 間隔（1.5 秒）を過ぎても開かない
   expect(await gofileTabUrls(sw)).not.toContain('https://gofile.io/d/Wait2222');
 
@@ -303,10 +303,13 @@ test('待ち行列: ポップアップで一時停止・再開・中止できる
   await expect(popup.locator('#queueToggle')).toHaveText('一時停止');
   await popup.click('#queueToggle'); // 一時停止
   await expect(popup.locator('#queueState')).toHaveText('一時停止中');
-  const opened = (await gofileTabUrls(sw)).length;
-  await popup.waitForTimeout(2000);
-  expect(await gofileTabUrls(sw)).toHaveLength(opened);
-  expect((await queueOf(sw)).items).toHaveLength(4 - opened);
+  // 押した時に開いている途中だった 1 件が開き終わるまで待つ（開いた数＋残りの数 = 4 になる）
+  const counts = async () => [(await gofileTabUrls(sw)).length, (await queueOf(sw))?.items.length ?? 0];
+  await expect.poll(async () => { const [o, r] = await counts(); return o > 0 && o + r === 4; }).toBe(true);
+  const before = await counts();
+  await popup.waitForTimeout(2000); // 間隔（1.5 秒）を過ぎても、止めた後は開かない
+  expect(await counts()).toEqual(before);
+  expect(before[1]).toBeGreaterThan(0);
 
   await popup.click('#queueClear');
   await expect(popup.locator('#queueClear')).toHaveText('もう一度で中止');

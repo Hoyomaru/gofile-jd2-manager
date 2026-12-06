@@ -173,6 +173,8 @@ h2 { font-size: var(--fs-m); font-weight: 600; margin: 0; }
 .queue-text b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .queue .btn.ghost { flex: none; }
 body:has(#queue:not([hidden])) #log { max-height: 160px; }
+body:has(#queue:not([hidden])):has(.retry-again:not([hidden])) #log { max-height: 116px; }
+body:has(#queue:not([hidden])):has(#retryGaveUp:not([hidden])):has(#gotoPassword:not([hidden])) #log { max-height: 72px; }
 /* ボタンが出ている間は、その分だけ履歴を短くしてポップアップの高さを 600px 以内に保つ */
 body:has(.retry-again:not([hidden])) #log { max-height: 160px; }
 body:has(#retryGaveUp:not([hidden])):has(#gotoPassword:not([hidden])) #log { max-height: 116px; }
