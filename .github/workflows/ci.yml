@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# 同じ PR に続けて push したら、前の実行は取り消す（main とタグへの push は取り消さない）
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -46,8 +51,20 @@ jobs:
         run: npm ci
       - name: ビルド
         run: npm run build
+      # Chromium は Playwright の版ごとにキャッシュする。テストは channel: 'chromium'（完全版）で動かすので headless shell は入れない。
+      # 動かすのに要るライブラリは、ランナーに最初から入っている Chrome のものを使う（--with-deps の apt を省く）
+      - name: Playwright の版
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Playwright の Chromium のキャッシュ
+        id: pw-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - name: Playwright の Chromium を入れる
-        run: npx playwright install --with-deps chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --no-shell chromium
       - name: E2E テスト
         run: npx playwright test
       - name: 失敗した時の記録を残す
