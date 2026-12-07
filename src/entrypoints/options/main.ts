@@ -18,8 +18,7 @@ function say(el: HTMLElement, text: string, tone: '' | 'warn' | 'ok' = ''): void
   el.className = `result ${tone}`.trim();
 }
 
-const getDone = async (): Promise<DoneRecord> =>
-  ((await browser.storage.local.get('done')) as { done?: DoneRecord }).done ?? {};
+const getDone = async (): Promise<DoneRecord> => ((await browser.storage.local.get('done')) as { done?: DoneRecord }).done ?? {};
 
 // ---- 履歴の保存期間 ----
 const retention = $<HTMLSelectElement>('retentionDays');
@@ -46,7 +45,9 @@ button('exportDone').addEventListener('click', async () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 });
 
-confirmTwice(button('clearDone'), () => { browser.runtime.sendMessage({ type: 'clearDone' }).catch(() => {}); });
+confirmTwice(button('clearDone'), () => {
+  browser.runtime.sendMessage({ type: 'clearDone' }).catch(() => {});
+});
 
 // 読み込み：選んだファイルの中身を確かめて件数を見せ、「読み込む」で background に合わせてもらう
 type ImportReply = { added: number; updated: number; total: number; invalid?: number } | { error: string };
@@ -61,7 +62,10 @@ file.addEventListener('change', async () => {
   go.disabled = true;
   say(result, '');
   const f = file.files?.[0];
-  if (!f) { say(preview, ''); return; }
+  if (!f) {
+    say(preview, '');
+    return;
+  }
   let data: unknown;
   try {
     data = JSON.parse(await f.text());
@@ -87,8 +91,16 @@ go.addEventListener('click', async () => {
   if (!pending) return;
   go.disabled = true;
   const r = (await browser.runtime.sendMessage({ type: 'importDone', done: pending }).catch(() => null)) as ImportReply | null;
-  if (!r) { say(result, '読み込めませんでした（応答がありません）。拡張機能を再読み込みしてから、もう一度試してください。', 'warn'); go.disabled = false; return; }
-  if ('error' in r) { say(result, `読み込めませんでした（${r.error}）。`, 'warn'); go.disabled = false; return; }
+  if (!r) {
+    say(result, '読み込めませんでした（応答がありません）。拡張機能を再読み込みしてから、もう一度試してください。', 'warn');
+    go.disabled = false;
+    return;
+  }
+  if ('error' in r) {
+    say(result, `読み込めませんでした（${r.error}）。`, 'warn');
+    go.disabled = false;
+    return;
+  }
   pending = null;
   say(result, `${r.added} 件を足し、${r.updated} 件の時刻を新しくしました。記録は全部で ${r.total} 件です。`, 'ok');
 });
@@ -97,7 +109,8 @@ go.addEventListener('click', async () => {
 // ほかの画面（ポップアップ・別のタブの設定画面）や background が変えた時も、表示を合わせる
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.done) showDoneCount();
-  if (area === 'sync' && changes.retentionDays) retention.value = String(changes.retentionDays.newValue ?? DEFAULTS.retentionDays);
+  if (area === 'sync' && changes.retentionDays)
+    retention.value = String(changes.retentionDays.newValue ?? DEFAULTS.retentionDays);
 });
 
 (async () => {

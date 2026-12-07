@@ -33,12 +33,18 @@ export function onMessage(msg: Message, sender: Sender, sendResponse: Respond): 
     return;
   }
   if (msg?.type === 'sent' && Array.isArray(msg.urls)) {
-    markDone(msg.urls.filter((u): u is string => typeof u === 'string'), tabId);
+    markDone(
+      msg.urls.filter((u): u is string => typeof u === 'string'),
+      tabId,
+    );
     return;
   }
   // 履歴と済みの記録を消す（ポップアップのボタン）
   if (msg?.type === 'clearLog' || msg?.type === 'clearDone') {
-    reply(clearRecords(msg.type === 'clearLog' ? 'log' : 'done').then(() => ({})), sendResponse);
+    reply(
+      clearRecords(msg.type === 'clearLog' ? 'log' : 'done').then(() => ({})),
+      sendResponse,
+    );
     return true;
   }
   if (msg?.type === 'password' && tabId != null && typeof msg.contentId === 'string' && msg.contentId) {
@@ -51,7 +57,8 @@ export function onMessage(msg: Message, sender: Sender, sendResponse: Respond): 
     return;
   }
   if (msg?.type === 'focusTab' && Number.isInteger(msg.tabId)) {
-    browser.tabs.update(msg.tabId as number, { active: true })
+    browser.tabs
+      .update(msg.tabId as number, { active: true })
       .then((t) => t && browser.windows.update(t.windowId, { focused: true }))
       .catch(() => {})
       .finally(() => sendResponse({}));
@@ -83,7 +90,10 @@ export function onMessage(msg: Message, sender: Sender, sendResponse: Respond): 
   // 待ち行列の一時停止・再開・中止（ポップアップ）
   if (msg?.type === 'queuePause' || msg?.type === 'queueResume' || msg?.type === 'queueClear') {
     const run = msg.type === 'queuePause' ? pauseQueue : msg.type === 'queueResume' ? resumeQueue : clearQueue;
-    reply(run().then(() => ({})), sendResponse);
+    reply(
+      run().then(() => ({})),
+      sendResponse,
+    );
     return true;
   }
   if (msg?.type === 'retryGaveUp') {

@@ -22,7 +22,10 @@ export const errorText = (e: unknown): string => String((e as Error)?.message ||
 // 処理を1本の列に並べて、同時実行による二重クローズを防ぐ。失敗した時は undefined を返す
 let queue: Promise<unknown> = Promise.resolve();
 export const enqueue = <T>(fn: () => T | Promise<T>): Promise<T | undefined> => {
-  const next = queue.then(fn, fn).catch((e: unknown) => { console.warn(e); return undefined; });
+  const next = queue.then(fn, fn).catch((e: unknown) => {
+    console.warn(e);
+    return undefined;
+  });
   queue = next;
   return next;
 };

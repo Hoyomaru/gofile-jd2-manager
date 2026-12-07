@@ -15,24 +15,27 @@ export const getLog = async (): Promise<LogEntry[]> =>
 export const getDone = async (): Promise<DoneRecord> =>
   ((await browser.storage.local.get('done')) as { done?: DoneRecord }).done ?? {};
 
-export const addLog = (entry: LogEntry) => withLog(async () => {
-  const [log, { retentionDays }] = await Promise.all([getLog(), getSettings()]);
-  log.unshift(entry);
-  await browser.storage.local.set({ log: withinRetention(log, retentionDays).slice(0, LOG_MAX) });
-});
+export const addLog = (entry: LogEntry) =>
+  withLog(async () => {
+    const [log, { retentionDays }] = await Promise.all([getLog(), getSettings()]);
+    log.unshift(entry);
+    await browser.storage.local.set({ log: withinRetention(log, retentionDays).slice(0, LOG_MAX) });
+  });
 
-export const pruneLog = () => withLog(async () => {
-  const [log, { retentionDays }] = await Promise.all([getLog(), getSettings()]);
-  const kept = withinRetention(log, retentionDays);
-  if (kept.length !== log.length) await browser.storage.local.set({ log: kept });
-});
+export const pruneLog = () =>
+  withLog(async () => {
+    const [log, { retentionDays }] = await Promise.all([getLog(), getSettings()]);
+    const kept = withinRetention(log, retentionDays);
+    if (kept.length !== log.length) await browser.storage.local.set({ log: kept });
+  });
 
-export const removeFromLog = (entry: Pick<LogEntry, 'at' | 'url'>) => withLog(async () => {
-  const log = await getLog();
-  await browser.storage.local.set({ log: log.filter((e) => !(e.at === entry.at && e.url === entry.url)) });
-});
+export const removeFromLog = (entry: Pick<LogEntry, 'at' | 'url'>) =>
+  withLog(async () => {
+    const log = await getLog();
+    await browser.storage.local.set({ log: log.filter((e) => !(e.at === entry.at && e.url === entry.url)) });
+  });
 
 // 履歴か済みの記録を全部消す（ポップアップのボタン）
 // （ポップアップが storage を直接書くと、書き込み中の処理が消す前の内容を書き戻してしまうので、ここを通す）
-export const clearRecords = (kind: 'log' | 'done') => withLog(() =>
-  kind === 'log' ? browser.storage.local.set({ log: [] }) : browser.storage.local.remove('done'));
+export const clearRecords = (kind: 'log' | 'done') =>
+  withLog(() => (kind === 'log' ? browser.storage.local.set({ log: [] }) : browser.storage.local.remove('done')));

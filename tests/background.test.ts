@@ -14,7 +14,10 @@ const BACKGROUND_DIR = path.join(root, 'src/background');
 // background のソース（入り口と src/background/ の全モジュール）
 const BACKGROUND = [
   path.join(root, 'src/entrypoints/background.ts'),
-  ...fs.readdirSync(BACKGROUND_DIR).filter((f) => f.endsWith('.ts')).map((f) => path.join(BACKGROUND_DIR, f)),
+  ...fs
+    .readdirSync(BACKGROUND_DIR)
+    .filter((f) => f.endsWith('.ts'))
+    .map((f) => path.join(BACKGROUND_DIR, f)),
 ];
 const POPUP = path.join(root, 'src/entrypoints/popup/main.ts');
 
@@ -22,19 +25,28 @@ const POPUP = path.join(root, 'src/entrypoints/popup/main.ts');
 // setImmediate も作り物にする：fake-chrome の storage の読み書き（tick）も同じ時計で進み、待ちの間に順に終わる。
 // shouldAdvanceTime: 作り物の時計も実際の時間で（1 ミリ秒ずつ）進む。テストが直接 await した処理の中に待ちがあっても止まらない
 vi.useFakeTimers({
-  shouldAdvanceTime: true, advanceTimeDelta: 1,
+  shouldAdvanceTime: true,
+  advanceTimeDelta: 1,
   toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'Date'],
 });
 const sleep = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const gofileTab = (id: number, contentId: string, extra: Partial<FakeTab> = {}): FakeTab => ({
-  id, windowId: 1, url: `https://gofile.io/d/${contentId}`, title: `${contentId} · Gofile`,
-  active: false, pinned: false, status: 'complete', ...extra,
+  id,
+  windowId: 1,
+  url: `https://gofile.io/d/${contentId}`,
+  title: `${contentId} · Gofile`,
+  active: false,
+  pinned: false,
+  status: 'complete',
+  ...extra,
 });
 
 let loaded: Promise<void> | undefined;
 beforeEach(async () => {
   // 最初の 1 回だけ読み込んで main() でリスナーを登録する（service worker が起きた時と同じ）
-  loaded ??= import('../src/entrypoints/background').then((m) => { m.default.main(); });
+  loaded ??= import('../src/entrypoints/background').then((m) => {
+    m.default.main();
+  });
   await loaded;
   await sleep(300); // 前のテストの遅らせた処理（バッジ・自動の重複整理・後ろで開くタブ）を終わらせてから片付ける
   for (const area of ['sync', 'local', 'session'] as const) chrome.storage[area].clear();
@@ -58,7 +70,10 @@ test('自動の済み整理: 済みのタブは閉じ、プロトタイプにあ
   chrome._state.tabs.push(gofileTab(1, 'Real11'), gofileTab(2, 'toString'), gofileTab(3, 'valueOf'));
   for (const t of chrome._state.tabs.slice()) chrome.tabs.onUpdated.emit(t.id, { url: t.url }, t);
   await sleep(600);
-  assert.deepEqual(chrome._state.tabs.map((t) => t.id), [2, 3]);
+  assert.deepEqual(
+    chrome._state.tabs.map((t) => t.id),
+    [2, 3],
+  );
 });
 
 test('done は isDone で引く（`id in done`・`done[id]` で読まない）', () => {
@@ -94,7 +109,9 @@ test('clearLog: 書き込み中の履歴があっても、消したものが戻�
       if (keys !== 'log' && !(Array.isArray(keys) && keys.includes('log'))) return;
       chrome.storage.local.hooks.beforeGet = null;
       resolve();
-      await new Promise<void>((r) => { release = r; });
+      await new Promise<void>((r) => {
+        release = r;
+      });
     };
   });
   await sendMessage(chrome, { type: 'notFound', contentId: 'Gone11' }, { tab: { id: 5 } });
@@ -156,7 +173,9 @@ test('バッジ: 数え直す時に済みの記録（done）を読まない', as
   chrome.storage.local.data.done = { Real11: Date.now() };
   chrome._state.tabs.push(gofileTab(1, 'Aaa111'), gofileTab(2, 'Aaa111', { pinned: true }));
   const read: unknown[] = [];
-  chrome.storage.local.hooks.beforeGet = async (keys) => { read.push(keys); };
+  chrome.storage.local.hooks.beforeGet = async (keys) => {
+    read.push(keys);
+  };
   chrome.tabs.onUpdated.emit(1, { status: 'complete' }, chrome._state.tabs[0]);
   await sleep(400);
   assert.equal(chrome.action.badge.text, '1');
@@ -189,8 +208,11 @@ test('importDone: 新しい時刻を残して合わせ、増えた数を返す',
 
 test('importDone: 拡張機能のページ以外（Gofile のページの content script など）からは受け付けない', async () => {
   chrome.storage.local.data.done = { Aaa111: 5 };
-  const r = await sendMessage(chrome, { type: 'importDone', done: { Evil11: 1 } },
-    { url: 'https://gofile.io/d/Aaa111', tab: { id: 3 } });
+  const r = await sendMessage(
+    chrome,
+    { type: 'importDone', done: { Evil11: 1 } },
+    { url: 'https://gofile.io/d/Aaa111', tab: { id: 3 } },
+  );
   assert.equal(r, undefined);
   assert.deepEqual(chrome.storage.local.data.done, { Aaa111: 5 });
 });
@@ -206,7 +228,10 @@ test('importDone: 形の違う記録は合わせない', async () => {
 test('右クリック: 開いた結果を、右クリックしたページに知らせる', async () => {
   chrome._state.tabs.push(gofileTab(5, 'Page11'));
   const calls: { target: unknown; args?: unknown[] }[] = [];
-  chrome._state.executeScript = async (opts) => { calls.push(opts as { target: unknown; args?: unknown[] }); return [{ result: null }]; };
+  chrome._state.executeScript = async (opts) => {
+    calls.push(opts as { target: unknown; args?: unknown[] });
+    return [{ result: null }];
+  };
   const r = await globalThis.handleMenuClick(
     { menuItemId: 'openGofileLinks', linkUrl: 'https://gofile.io/d/Page11', frameId: 0, editable: false, pageUrl: '' },
     { id: 5 } as Parameters<typeof globalThis.handleMenuClick>[1],
@@ -226,10 +251,9 @@ test('右クリック: Gofile のリンクが見つからなければ、そう�
     calls.push(o);
     return [{ result: o.args ? null : 'https://example.com/\nただの文' }];
   };
-  const r = await globalThis.handleMenuClick(
-    { menuItemId: 'openGofileLinks', frameId: 0, editable: false, pageUrl: '' },
-    { id: 5 } as Parameters<typeof globalThis.handleMenuClick>[1],
-  );
+  const r = await globalThis.handleMenuClick({ menuItemId: 'openGofileLinks', frameId: 0, editable: false, pageUrl: '' }, {
+    id: 5,
+  } as Parameters<typeof globalThis.handleMenuClick>[1]);
   assert.deepEqual(r, { queued: 0, skipped: { open: 0, queued: 0, notFound: 0, done: 0, full: 0 }, unreadable: 2 });
   await sleep(50);
   assert.deepEqual(calls.find((c) => c.args)?.args, ['Gofile のリンクは見つかりませんでした']);
@@ -290,7 +314,12 @@ test('待ち行列: 一時停止の間は開かず、再開すると開く。中
 
   await sendMessage(chrome, { type: 'queueClear' });
   assert.equal(queueOf(), undefined);
-  assert.deepEqual((await sendMessage(chrome, { type: 'status' })).queue, { remaining: 0, paused: false, waiting: false, limit: 0 });
+  assert.deepEqual((await sendMessage(chrome, { type: 'status' })).queue, {
+    remaining: 0,
+    paused: false,
+    waiting: false,
+    limit: 0,
+  });
 });
 
 test('待ち行列: service worker が止まって起き直しても、残りを続けて開く', async () => {
@@ -314,9 +343,14 @@ test('待ち行列: ブラウザを起動し直した後に残っていた分は
 test('待ち行列: 待っている間に済み・不存在・開いている状態になったものは、開く時に飛ばす', async () => {
   chrome.storage.sync.data.openLimit = 1;
   chrome._state.tabs.push(gofileTab(1, 'Hold11'));
-  await sendMessage(chrome, { type: 'openList', text: 'gofile.io/d/Late11\ngofile.io/d/Gone11\ngofile.io/d/Dupe11\ngofile.io/d/Keep11' });
+  await sendMessage(chrome, {
+    type: 'openList',
+    text: 'gofile.io/d/Late11\ngofile.io/d/Gone11\ngofile.io/d/Dupe11\ngofile.io/d/Keep11',
+  });
   chrome.storage.local.data.done = { Late11: Date.now() };
-  chrome.storage.local.data.log = [{ url: 'https://gofile.io/d/Gone11', contentId: 'Gone11', title: '', reason: 'notFound', at: Date.now() }];
+  chrome.storage.local.data.log = [
+    { url: 'https://gofile.io/d/Gone11', contentId: 'Gone11', title: '', reason: 'notFound', at: Date.now() },
+  ];
   chrome._state.tabs.push(gofileTab(2, 'Dupe11'));
   chrome.storage.sync.data.openLimit = 3;
   chrome.storage.onChanged.emit({ openLimit: { newValue: 3 } }, 'sync');

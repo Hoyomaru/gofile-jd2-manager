@@ -35,16 +35,21 @@ export function fakeGofilePage(url) {
     return render('Content not found · Gofile', '<h1>This content does not exist</h1>');
   }
   if (id.startsWith('Pw')) {
-    return render('Files · Gofile',
-      '<form data-fm="password" onsubmit="return false"><input type="password"><button id="unlock" type="button">OK</button></form>');
+    return render(
+      'Files · Gofile',
+      '<form data-fm="password" onsubmit="return false"><input type="password"><button id="unlock" type="button">OK</button></form>',
+    );
   }
   if (id.startsWith('Links')) {
-    return render(`${id} · Gofile`, [
-      '<h1>Links</h1>',
-      '<a href="https://gofile.io/d/Link1111">one</a>',
-      '<a href="https://gofile.io/d/Link2222#file=abc-123">two</a>',
-      '<a href="https://example.com/d/Other111">other</a>',
-    ].join('\n'));
+    return render(
+      `${id} · Gofile`,
+      [
+        '<h1>Links</h1>',
+        '<a href="https://gofile.io/d/Link1111">one</a>',
+        '<a href="https://gofile.io/d/Link2222#file=abc-123">two</a>',
+        '<a href="https://example.com/d/Other111">other</a>',
+      ].join('\n'),
+    );
   }
   return render(`${esc(id)} folder · Gofile`, `<h1>${esc(id)} folder</h1>`);
 }

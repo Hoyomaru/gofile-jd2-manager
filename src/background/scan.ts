@@ -8,9 +8,9 @@ import { closeTab, closedReason, trackClosures } from './close';
 import { dedupe } from './dedupe';
 import { closeDone } from './done';
 
-const LOAD_TIMEOUT = 30_000;  // ページ読み込み完了を待つ上限
+const LOAD_TIMEOUT = 30_000; // ページ読み込み完了を待つ上限
 const PROBE_TIMEOUT = 15_000; // 読み込み後、Gofile の表示が出るのを待つ上限
-const CONCURRENCY = 3;        // 同時に再読み込みするタブ数
+const CONCURRENCY = 3; // 同時に再読み込みするタブ数
 
 // タブの読み込み完了を待つ。タブが消えたら null。
 async function waitComplete(tabId: TabId, timeout: number): Promise<Tab | null> {
@@ -87,10 +87,12 @@ function reportProgress(): void {
 // 終わるのを待たずに返し、結果（失敗時は error）は lastScan に保存する。ポップアップは storage の変化で表示する
 export function startScan(): { busy: true } | { started: true } {
   if (scanState) return { busy: true };
-  scanAll().catch((e: unknown) => {
-    console.warn(e);
-    return browser.storage.local.set({ lastScan: { error: errorText(e), at: Date.now() } });
-  }).catch((e: unknown) => console.warn(e));
+  scanAll()
+    .catch((e: unknown) => {
+      console.warn(e);
+      return browser.storage.local.set({ lastScan: { error: errorText(e), at: Date.now() } });
+    })
+    .catch((e: unknown) => console.warn(e));
   return { started: true };
 }
 

@@ -9,7 +9,13 @@
 import { browser } from 'wxt/browser';
 import { contentIdFromUrl } from '@/utils/gofile';
 import {
-  QUEUE_MAX, isDone, type DoneRecord, type LogEntry, type OpenQueue, type QueueItem, type QueueStatus,
+  QUEUE_MAX,
+  isDone,
+  type DoneRecord,
+  type LogEntry,
+  type OpenQueue,
+  type QueueItem,
+  type QueueStatus,
 } from '@/utils/tab-cleaner';
 import { getSettings, sleep, tabUrl, type Tab, type TabId } from './core';
 import { removeFromLog } from './log';
@@ -58,27 +64,33 @@ async function settled(q: OpenQueue): Promise<OpenQueue> {
 // ---- 足す・止める・再開・中止 ----
 // 待ち行列にすでにある contentId は足さない（queued に数える）。QUEUE_MAX を超えた分も足さない（full に数える）。
 // 一時停止中に足した時は止めたままにする（ポップアップに「一時停止中」と出る）
-export const addToQueue = (items: QueueItem[]) => withQueue(async () => {
-  const q = await settled(await getQueue());
-  const have = new Set(q.items.map((i) => contentIdFromUrl(i.url)));
-  let added = 0;
-  let queued = 0;
-  let full = 0;
-  for (const item of items) {
-    const id = contentIdFromUrl(item.url);
-    if (id && have.has(id)) queued++;
-    else if (q.items.length >= QUEUE_MAX) full++;
-    else { q.items.push(item); have.add(id); added++; }
-  }
-  if (added) await saveQueue(q);
-  return { added, queued, full };
-});
+export const addToQueue = (items: QueueItem[]) =>
+  withQueue(async () => {
+    const q = await settled(await getQueue());
+    const have = new Set(q.items.map((i) => contentIdFromUrl(i.url)));
+    let added = 0;
+    let queued = 0;
+    let full = 0;
+    for (const item of items) {
+      const id = contentIdFromUrl(item.url);
+      if (id && have.has(id)) queued++;
+      else if (q.items.length >= QUEUE_MAX) full++;
+      else {
+        q.items.push(item);
+        have.add(id);
+        added++;
+      }
+    }
+    if (added) await saveQueue(q);
+    return { added, queued, full };
+  });
 
-export const pauseQueue = () => withQueue(async () => {
-  const q = await getQueue();
-  if (!q.items.length || q.paused) return;
-  await saveQueue({ ...q, paused: true });
-});
+export const pauseQueue = () =>
+  withQueue(async () => {
+    const q = await getQueue();
+    if (!q.items.length || q.paused) return;
+    await saveQueue({ ...q, paused: true });
+  });
 
 export const resumeQueue = async (): Promise<void> => {
   await withQueue(async () => {
@@ -122,13 +134,18 @@ let again = false;
 let lastOpenedAt = 0;
 
 export function pumpQueue(): Promise<void> {
-  if (running) { again = true; return running; }
+  if (running) {
+    again = true;
+    return running;
+  }
   running = (async () => {
     do {
       again = false;
       await drain().catch(warn);
     } while (again);
-  })().finally(() => { running = null; });
+  })().finally(() => {
+    running = null;
+  });
   return running;
 }
 
@@ -155,14 +172,17 @@ async function openNext(): Promise<Step> {
   const existing = id ? tabs.find((t) => contentIdFromUrl(tabUrl(t)) === id) : undefined;
 
   let step: Step;
-  if (existing || (!item.reopen && await knownGone(id))) {
+  if (existing || (!item.reopen && (await knownGone(id)))) {
     // もう開いている・済み・不存在（待っている間に変わったものも）。履歴から入れた分は、開いているタブを残す扱いにする
     if (existing && item.reopen) await allowDone(existing.id!);
     step = 'skipped';
   } else {
     const { openLimit } = await getSettings();
     if (openLimit > 0 && countForLimit(allTabs) >= openLimit) return 'stop';
-    const tab = await browser.tabs.create({ url: item.url, active: false }).catch((e: unknown) => { warn(e); return null; });
+    const tab = await browser.tabs.create({ url: item.url, active: false }).catch((e: unknown) => {
+      warn(e);
+      return null;
+    });
     if (tab?.id != null) recentlyOpened.set(tab.id, Date.now());
     if (tab && item.reopen) await allowDone(tab.id!);
     step = 'opened';
@@ -179,4 +199,3 @@ async function knownGone(id: string | null): Promise<boolean> {
   const { log = [], done = {} } = (await browser.storage.local.get(['log', 'done'])) as { log?: LogEntry[]; done?: DoneRecord };
   return isDone(done, id) || log.some((e) => e.reason === 'notFound' && (e.contentId || contentIdFromUrl(e.url)) === id);
 }
-

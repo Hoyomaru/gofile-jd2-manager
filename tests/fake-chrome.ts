@@ -17,7 +17,9 @@ function event(): FakeEvent {
   const listeners: Listener[] = [];
   return {
     listeners,
-    addListener: (fn) => { listeners.push(fn); },
+    addListener: (fn) => {
+      listeners.push(fn);
+    },
     emit: (...args) => listeners.map((fn) => fn(...args)),
   };
 }
@@ -93,7 +95,10 @@ export function createFakeChrome() {
     onCreated: event(),
     onRemoved: event(),
     onUpdated: event(),
-    async query() { await tick(); return state.tabs.map(clone); },
+    async query() {
+      await tick();
+      return state.tabs.map(clone);
+    },
     async get(id: number) {
       await tick();
       const t = findTab(id);
@@ -109,7 +114,15 @@ export function createFakeChrome() {
     },
     async create({ url, active = true }: { url: string; active?: boolean }) {
       await tick();
-      const t: FakeTab = { id: state.nextTabId++, windowId: 1, url: '', pendingUrl: url, active, pinned: false, status: 'loading' };
+      const t: FakeTab = {
+        id: state.nextTabId++,
+        windowId: 1,
+        url: '',
+        pendingUrl: url,
+        active,
+        pinned: false,
+        status: 'loading',
+      };
       state.tabs.push(t);
       tabs.onCreated.emit(clone(t));
       return clone(t);
@@ -121,8 +134,12 @@ export function createFakeChrome() {
       Object.assign(t, props);
       return clone(t);
     },
-    async reload() { await tick(); },
-    async discard() { await tick(); },
+    async reload() {
+      await tick();
+    },
+    async discard() {
+      await tick();
+    },
   };
 
   const chrome = {
@@ -140,15 +157,27 @@ export function createFakeChrome() {
       onInstalled: event(),
       onStartup: event(),
       lastError: undefined,
-      async sendMessage(): Promise<never> { throw new Error('Receiving end does not exist.'); },
+      async sendMessage(): Promise<never> {
+        throw new Error('Receiving end does not exist.');
+      },
     },
     tabs,
     windows: {
-      async getLastFocused() { return { id: 1 }; },
-      async update(id: number) { return { id }; },
+      async getLastFocused() {
+        return { id: 1 };
+      },
+      async update(id: number) {
+        return { id };
+      },
     },
     scripting: { executeScript: (...args: unknown[]) => state.executeScript(...args) },
-    alarms: { create() {}, async clear() { return true; }, onAlarm: event() },
+    alarms: {
+      create() {},
+      async clear() {
+        return true;
+      },
+      onAlarm: event(),
+    },
     contextMenus: {
       onClicked: event(),
       removeAll: (cb?: () => void) => cb?.(),
@@ -158,8 +187,12 @@ export function createFakeChrome() {
       // 最後に設定したバッジの文字とツールチップ
       badge: { text: '', title: '' },
       setBadgeBackgroundColor: async () => {},
-      async setBadgeText({ text }: { text: string }) { chrome.action.badge.text = text; },
-      async setTitle({ title }: { title: string }) { chrome.action.badge.title = title; },
+      async setBadgeText({ text }: { text: string }) {
+        chrome.action.badge.text = text;
+      },
+      async setTitle({ title }: { title: string }) {
+        chrome.action.badge.title = title;
+      },
     },
   };
   return chrome;
@@ -170,11 +203,17 @@ export type FakeChrome = ReturnType<typeof createFakeChrome>;
 // runtime.onMessage にメッセージを送り、sendResponse で返った値を受け取る。
 // 応答しない（同期で return した）メッセージは undefined、timeout までに応答がなければ失敗にする
 export function sendMessage(
-  chrome: FakeChrome, msg: Record<string, unknown>, sender: Record<string, unknown> = {}, { timeout = 2000 } = {},
+  chrome: FakeChrome,
+  msg: Record<string, unknown>,
+  sender: Record<string, unknown> = {},
+  { timeout = 2000 } = {},
 ): Promise<any> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`応答がありません: ${JSON.stringify(msg)}`)), timeout);
-    const done = (v: unknown) => { clearTimeout(timer); resolve(v); };
+    const done = (v: unknown) => {
+      clearTimeout(timer);
+      resolve(v);
+    };
     const keepOpen = chrome.runtime.onMessage.listeners.map((fn) => fn(msg, sender, done)).some((r) => r === true);
     if (!keepOpen) done(undefined);
   });

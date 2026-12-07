@@ -30,6 +30,8 @@ jobs:
           cache: npm
       - name: 依存を入れる
         run: npm ci
+      - name: lint と書式（Biome）
+        run: npm run lint
       - name: 型チェック
         run: npm run typecheck
       - name: 単体テスト

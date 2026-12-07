@@ -21,7 +21,7 @@ export function groupByContent(tabs: Tab[], onlyIds: Set<string> | null = null):
 // ピン留めタブは閉じない。ピン留めが含まれる場合はそれを優先して残す。
 // 実際の整理（dedupe）とポップアップの件数（getStatus）は、この決まりを共通で使う。
 export function splitDuplicates(list: Tab[]): { keep: Tab; dups: Tab[] } {
-  const sorted = [...list].sort((a, b) => (Number(b.pinned) - Number(a.pinned)) || (a.id! - b.id!));
+  const sorted = [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.id! - b.id!);
   return { keep: sorted[0]!, dups: sorted.slice(1).filter((t) => !t.pinned) };
 }
 

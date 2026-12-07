@@ -7,7 +7,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const dir = process.argv[2] || '.output/chrome-mv3';
-const fail = (msg) => { console.error(msg); process.exit(1); };
+const fail = (msg) => {
+  console.error(msg);
+  process.exit(1);
+};
 const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
 
 const files = [
@@ -28,7 +31,9 @@ const ref = process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME 
 if (ref && ref !== `v${m.version}`) fail(`タグ ${ref} と manifest.json の版 v${m.version} が違います`);
 
 const same = (a, b) => JSON.stringify([...(a || [])].sort()) === JSON.stringify([...b].sort());
-if (!same(m.permissions, ['storage', 'scripting', 'alarms', 'contextMenus', 'activeTab'])) fail(`permissions が変わっています: ${m.permissions}`);
-if (!same(m.host_permissions, ['https://gofile.io/*', 'https://www.gofile.io/*'])) fail(`host_permissions が変わっています: ${m.host_permissions}`);
+if (!same(m.permissions, ['storage', 'scripting', 'alarms', 'contextMenus', 'activeTab']))
+  fail(`permissions が変わっています: ${m.permissions}`);
+if (!same(m.host_permissions, ['https://gofile.io/*', 'https://www.gofile.io/*']))
+  fail(`host_permissions が変わっています: ${m.host_permissions}`);
 
 console.log(`manifest.json ok: v${m.version}（ファイル ${files.length} 個）`);

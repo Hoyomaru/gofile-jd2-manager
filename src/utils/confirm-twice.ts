@@ -10,10 +10,16 @@ export function confirmTwice(btn: HTMLButtonElement, action: () => void): void {
     btn.classList.remove('armed');
   };
   btn.addEventListener('click', () => {
-    if (timer) { reset(); action(); return; }
+    if (timer) {
+      reset();
+      action();
+      return;
+    }
     btn.textContent = btn.dataset.confirm ?? label;
     btn.classList.add('armed');
     timer = setTimeout(reset, 4000);
   });
-  btn.addEventListener('blur', () => { if (timer) reset(); });
+  btn.addEventListener('blur', () => {
+    if (timer) reset();
+  });
 }

@@ -1,8 +1,17 @@
 import { browser } from 'wxt/browser';
 import { contentIdFromUrl, nameFromTitle, parseGofileList } from '@/utils/gofile';
 import {
-  DEFAULTS, RETRY_MAX, withinRetention, openResultText,
-  type LogEntry, type OpenListResult, type Progress, type QueueStatus, type ScanResult, type Settings, type Status,
+  DEFAULTS,
+  RETRY_MAX,
+  withinRetention,
+  openResultText,
+  type LogEntry,
+  type OpenListResult,
+  type Progress,
+  type QueueStatus,
+  type ScanResult,
+  type Settings,
+  type Status,
 } from '@/utils/tab-cleaner';
 import { confirmTwice } from '@/utils/confirm-twice';
 
@@ -57,9 +66,8 @@ async function refreshStatus(): Promise<void> {
   passwordTabs = st.passwordTabs || [];
   const pw = button('gotoPassword');
   pw.hidden = !passwordTabs.length;
-  pw.textContent = passwordTabs.length > 1
-    ? `パスワード待ちの ${passwordTabs.length} タブへ順に移る`
-    : 'パスワード待ちのタブへ移る';
+  pw.textContent =
+    passwordTabs.length > 1 ? `パスワード待ちの ${passwordTabs.length} タブへ順に移る` : 'パスワード待ちのタブへ移る';
   showProgress(st.scan);
   showQueue(st.queue);
 }
@@ -74,8 +82,10 @@ let queuePoll: ReturnType<typeof setInterval> | undefined;
 function showQueue(q: QueueStatus | undefined): void {
   const box = $('queue');
   box.hidden = !q?.remaining;
-  if (!q?.remaining) { clearInterval(queuePoll); queuePoll = undefined; }
-  else queuePoll ??= setInterval(refreshStatus, QUEUE_POLL);
+  if (!q?.remaining) {
+    clearInterval(queuePoll);
+    queuePoll = undefined;
+  } else queuePoll ??= setInterval(refreshStatus, QUEUE_POLL);
   if (!q?.remaining) return;
   queuePaused = q.paused;
   const [label, tone] = q.paused ? ['一時停止中', ''] : q.waiting ? ['待っています', 'warn'] : ['開いています', 'info'];
@@ -115,12 +125,17 @@ function showProgress(scan: Progress | null): void {
 }
 
 function showResult(r: ScanResult | undefined): void {
-  if (!r) { $('result').textContent = ''; return; }
-  if (r.error !== undefined) {
-    $('result').textContent = `前回の整理（${relTime(r.at)}）は途中で失敗しました（${r.error}）。拡張機能を再読み込みしてから、もう一度試してください。`;
+  if (!r) {
+    $('result').textContent = '';
     return;
   }
-  let text = `前回の整理（${relTime(r.at)}）：重複 ${r.duplicates} 件・不存在 ${r.notFound} 件` +
+  if (r.error !== undefined) {
+    $('result').textContent =
+      `前回の整理（${relTime(r.at)}）は途中で失敗しました（${r.error}）。拡張機能を再読み込みしてから、もう一度試してください。`;
+    return;
+  }
+  let text =
+    `前回の整理（${relTime(r.at)}）：重複 ${r.duplicates} 件・不存在 ${r.notFound} 件` +
     `${r.done ? `・済み ${r.done} 件` : ''}を閉じました`;
   if (r.unchecked) text += `。確認できなかった ${r.unchecked} 件はそのままです`;
   $('result').textContent = text;
@@ -195,7 +210,10 @@ const visibleEntries = () => (filter === 'all' ? log : log.filter((e) => e.reaso
 function refreshTimes(): void {
   const before = log.length;
   setLog(log);
-  if (log.length !== before) { renderLog(); return; }
+  if (log.length !== before) {
+    renderLog();
+    return;
+  }
   for (const meta of document.querySelectorAll<HTMLElement>('#log .meta')) {
     meta.textContent = (meta.dataset.prefix ?? '') + relTime(Number(meta.dataset.at));
   }
@@ -207,7 +225,12 @@ const reopen = (entries: LogEntry[], focus: boolean) =>
   browser.runtime.sendMessage({ type: 'reopen', entries, focus }).catch(() => {});
 
 // ---- 自動処理の1行まとめ（たたんだ時に見える） ----
-const SWITCH_LABELS: Record<SwitchKey, string> = { autoNotFound: '不存在', autoDedupe: '重複', autoRetry: '再試行', autoDone: '済み' };
+const SWITCH_LABELS: Record<SwitchKey, string> = {
+  autoNotFound: '不存在',
+  autoDedupe: '重複',
+  autoRetry: '再試行',
+  autoDone: '済み',
+};
 function renderAutoSummary(): void {
   const on = SWITCHES.filter((k) => $<HTMLInputElement>(k).checked).map((k) => SWITCH_LABELS[k]);
   $('autoSummary').textContent = on.length ? `${on.join('・')} オン` : 'すべてオフ';
@@ -233,7 +256,9 @@ async function init(): Promise<void> {
   const limit = $<HTMLSelectElement>('openLimit');
   limit.value = String(s.openLimit);
   if (limit.selectedIndex < 0) limit.value = '0';
-  limit.addEventListener('change', () => { browser.storage.sync.set({ openLimit: Number(limit.value) }); });
+  limit.addEventListener('change', () => {
+    browser.storage.sync.set({ openLimit: Number(limit.value) });
+  });
 
   const data = (await browser.storage.local.get(['log', 'lastScan'])) as { log?: LogEntry[]; lastScan?: ScanResult };
   setLog(data.log || []);
@@ -243,7 +268,10 @@ async function init(): Promise<void> {
 
   // 自動クローズや整理で履歴が変わった時、再試行の状況が変わった時に表示を更新
   browser.storage.onChanged.addListener(async (changes, area) => {
-    if (area === 'session' && (changes.retry || changes.password)) { refreshStatus(); return; }
+    if (area === 'session' && (changes.retry || changes.password)) {
+      refreshStatus();
+      return;
+    }
     if (area === 'sync' && changes.openLimit) {
       $<HTMLSelectElement>('openLimit').value = String(changes.openLimit.newValue ?? DEFAULTS.openLimit);
       refreshStatus();
@@ -256,13 +284,20 @@ async function init(): Promise<void> {
       return;
     }
     if (area !== 'local') return;
-    if (changes.log) { setLog((changes.log.newValue as LogEntry[] | undefined) || []); renderLog(); refreshStatus(); }
+    if (changes.log) {
+      setLog((changes.log.newValue as LogEntry[] | undefined) || []);
+      renderLog();
+      refreshStatus();
+    }
     if (changes.lastScan) showResult(changes.lastScan.newValue as ScanResult | undefined);
     if (changes.openQueue) refreshStatus();
   });
 
   browser.runtime.onMessage.addListener((msg: { type?: string; scan?: Progress | null }) => {
-    if (msg?.type === 'progress') { showProgress(msg.scan ?? null); if (!msg.scan) refreshStatus(); }
+    if (msg?.type === 'progress') {
+      showProgress(msg.scan ?? null);
+      if (!msg.scan) refreshStatus();
+    }
   });
 
   // 「○分前」の表示を更新
@@ -282,13 +317,19 @@ for (const id of PANELS) {
   const key = `open:${id}`;
   box.addEventListener('toggle', () => {
     if (box.open) for (const other of PANELS) if (other !== id) $<HTMLDetailsElement>(other).open = false;
-    try { localStorage.setItem(key, box.open ? '1' : '0'); } catch { /* 覚えられなくてもよい */ }
+    try {
+      localStorage.setItem(key, box.open ? '1' : '0');
+    } catch {
+      /* 覚えられなくてもよい */
+    }
   });
 }
 try {
   const remembered = PANELS.find((id) => localStorage.getItem(`open:${id}`) === '1');
   if (remembered) $<HTMLDetailsElement>(remembered).open = true;
-} catch { /* 覚えていない形で出す */ }
+} catch {
+  /* 覚えていない形で出す */
+}
 
 document.querySelectorAll<HTMLButtonElement>('.chip').forEach((chip) => {
   chip.addEventListener('click', () => {
@@ -307,7 +348,8 @@ button('scan').addEventListener('click', async () => {
   const r = await browser.runtime.sendMessage({ type: 'scanAll' }).catch(() => null);
   if (!r) {
     showProgress(null);
-    $('result').textContent = '整理を始められませんでした（応答がありません）。拡張機能を再読み込みしてから、もう一度試してください。';
+    $('result').textContent =
+      '整理を始められませんでした（応答がありません）。拡張機能を再読み込みしてから、もう一度試してください。';
     return;
   }
   refreshStatus();
@@ -350,11 +392,12 @@ function renderOpenCount(): void {
   disarmOpen();
   const { urls, skipped } = parseGofileList(openText.value);
   openGo.disabled = !urls.length;
-  $('openCount').textContent = urls.length || skipped
-    ? `${urls.length} 件${skipped ? `・読み取れない行 ${skipped}` : ''}`
-    : '';
+  $('openCount').textContent = urls.length || skipped ? `${urls.length} 件${skipped ? `・読み取れない行 ${skipped}` : ''}` : '';
 }
-openText.addEventListener('input', () => { $('openResult').textContent = ''; renderOpenCount(); });
+openText.addEventListener('input', () => {
+  $('openResult').textContent = '';
+  renderOpenCount();
+});
 openGo.addEventListener('click', async () => {
   const text = openText.value;
   const n = parseGofileList(text).urls.length;
@@ -367,7 +410,10 @@ openGo.addEventListener('click', async () => {
   disarmOpen();
   const r = (await browser.runtime.sendMessage({ type: 'openList', text }).catch(() => null)) as OpenListResult | null;
   $('openResult').textContent = openResultText(r);
-  if (r && !('error' in r)) { openText.value = ''; renderOpenCount(); }
+  if (r && !('error' in r)) {
+    openText.value = '';
+    renderOpenCount();
+  }
   refreshStatus();
 });
 
@@ -375,15 +421,21 @@ openGo.addEventListener('click', async () => {
 button('queueToggle').addEventListener('click', () => {
   browser.runtime.sendMessage({ type: queuePaused ? 'queueResume' : 'queuePause' }).catch(() => {});
 });
-confirmTwice(button('queueClear'), () => { browser.runtime.sendMessage({ type: 'queueClear' }).catch(() => {}); });
+confirmTwice(button('queueClear'), () => {
+  browser.runtime.sendMessage({ type: 'queueClear' }).catch(() => {});
+});
 
 // 履歴の書き込みは background が 1 本の列で行うので、消すのも background に頼む（storage を直接書かない）
-confirmTwice(button('clear'), () => { browser.runtime.sendMessage({ type: 'clearLog' }).catch(() => {}); });
+confirmTwice(button('clear'), () => {
+  browser.runtime.sendMessage({ type: 'clearLog' }).catch(() => {});
+});
 
 // ---- 設定の画面 ----
 // 履歴の保存期間と、済みの記録の書き出し・読み込み・消去はタブで開く設定の画面にある
 // （ファイルを選ぶ間にポップアップが閉じることがあり、ポップアップの高さにも収まらないため）
-const openOptions = () => { browser.runtime.openOptionsPage().catch(() => {}); };
+const openOptions = () => {
+  browser.runtime.openOptionsPage().catch(() => {});
+};
 button('openOptions').addEventListener('click', openOptions);
 button('moreSettings').addEventListener('click', openOptions);
 

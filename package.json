@@ -9,14 +9,17 @@
     "build": "wxt build",
     "zip": "wxt zip",
     "typecheck": "tsc --noEmit",
+    "lint": "biome check",
+    "format": "biome check --write",
     "test": "vitest run",
     "e2e": "wxt build && playwright test",
-    "check": "npm run typecheck && npm test && npm run e2e"
+    "check": "npm run lint && npm run typecheck && npm test && npm run e2e"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@playwright/test": "1.65.2",
     "@types/node": "26.6.11",
     "typescript": "7.0.2",

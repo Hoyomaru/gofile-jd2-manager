@@ -19,6 +19,7 @@ async function routeRequest(route) {
 }
 
 export const test = base.extend({
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright は fixture の第 1 引数を分割代入の形で書くことを求める（使うものがなくても {}）
   context: async ({}, use) => {
     const context = await chromium.launchPersistentContext('', {
       channel: 'chromium',
@@ -37,7 +38,7 @@ export const test = base.extend({
     await context.close();
   },
   sw: async ({ context }, use) => {
-    const sw = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     await use(sw);
   },
   extensionId: async ({ sw }, use) => {
@@ -50,11 +51,12 @@ export { expect };
 // ---- service worker の中で chrome API を呼ぶ ----
 export const allTabs = (sw) => sw.evaluate(() => chrome.tabs.query({}));
 export const gofileTabUrls = async (sw) =>
-  (await allTabs(sw)).map((t) => t.pendingUrl || t.url).filter((u) => /gofile\.io\/d\//.test(u)).sort();
-export const storageGet = (sw, area, key) =>
-  sw.evaluate(([a, k]) => chrome.storage[a].get(k ?? null), [area, key ?? null]);
-export const storageSet = (sw, area, items) =>
-  sw.evaluate(([a, i]) => chrome.storage[a].set(i), [area, items]);
+  (await allTabs(sw))
+    .map((t) => t.pendingUrl || t.url)
+    .filter((u) => /gofile\.io\/d\//.test(u))
+    .sort();
+export const storageGet = (sw, area, key) => sw.evaluate(([a, k]) => chrome.storage[a].get(k ?? null), [area, key ?? null]);
+export const storageSet = (sw, area, items) => sw.evaluate(([a, i]) => chrome.storage[a].set(i), [area, items]);
 export const badgeText = (sw) => sw.evaluate(() => chrome.action.getBadgeText({}));
 
 // ポップアップをタブで開く

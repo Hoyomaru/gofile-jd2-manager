@@ -47,8 +47,8 @@ const HOST = `(?:${anyCase('www')}\\.)?${anyCase('gofile')}\\.${anyCase('io')}`;
 const URL_START = `${SCHEME}|${HOST}\\/d\\/`;
 const URL_RE = new RegExp(
   `(?:${SCHEME}|(?<![\\w./-]))${HOST}\\/d\\/([A-Za-z0-9]+)` +
-  `(?:[/?](?:(?!${URL_START})[!-"$-~])*)?` + // 0x21〜0x7E のうち # 以外
-  '(#file=[A-Za-z0-9-]+)?',
+    `(?:[/?](?:(?!${URL_START})[!-"$-~])*)?` + // 0x21〜0x7E のうち # 以外
+    '(#file=[A-Za-z0-9-]+)?',
   'g',
 );
 
@@ -77,9 +77,9 @@ export function parseGofileList(text: unknown, { bareIds = true }: { bareIds?: b
 // - tooMany: アクセス集中時の「Too many requests」だけが書かれたページ
 // - password: パスワードの入力を待っている（gofile-jd2 と同じ目印）
 export function probe(): ProbeResult {
+  // biome-ignore lint/performance/useDomNodeTextContent: 画面に見えている文字だけで判定したい（textContent は script や隠れた要素の文字も拾う）
   if (/^too many requests\.?$/i.test((document.body?.innerText || '').trim())) return 'tooMany';
-  const h1Ok = [...document.querySelectorAll('main h1')]
-    .some((h) => h.textContent?.trim() === 'This content does not exist');
+  const h1Ok = [...document.querySelectorAll('main h1')].some((h) => h.textContent?.trim() === 'This content does not exist');
   if (isNotFoundTitle(document.title) && h1Ok) return 'notFound';
   return document.querySelector('form[data-fm="password"]') ? 'password' : null;
 }

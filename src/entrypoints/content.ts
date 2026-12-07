@@ -24,7 +24,7 @@ function main(): void {
   window.addEventListener('message', (e: MessageEvent) => {
     const d = e.data as { source?: unknown; type?: unknown; urls?: unknown } | null;
     if (e.source !== window || e.origin !== location.origin) return;
-    if (!d || d.source !== 'gofile-jd2' || d.type !== 'sent' || !Array.isArray(d.urls)) return;
+    if (d?.source !== 'gofile-jd2' || d.type !== 'sent' || !Array.isArray(d.urls)) return;
     const urls = d.urls.filter((u): u is string => typeof u === 'string');
     if (urls.length) browser.runtime.sendMessage({ type: 'sent', urls }).catch(() => {});
   });
@@ -32,19 +32,24 @@ function main(): void {
   // ---- Too many requests：時間をおいて再読み込み ----
   const id = currentId();
   if (id && probe() === 'tooMany') {
-    (browser.runtime.sendMessage({ type: 'tooMany', contentId: id }) as Promise<TooManyReply | undefined>).then((r) => {
-      if (!r || 'off' in r) return;
-      if (r.delay == null) {
-        document.title = `✕ 再試行を中止 (${r.max}回) · ${id}`;
-        return;
-      }
-      // タイトルを変えるたびに background が起こされるので、残り秒数を毎秒書き換えずに
-      // 再試行の時刻を 1 回だけ出す
-      const due = new Date(Date.now() + r.delay)
-        .toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      document.title = `⏳ ${due} に再試行 (${r.attempt}/${r.max}) · ${id}`;
-      setTimeout(() => location.reload(), r.delay);
-    }).catch(() => {});
+    (browser.runtime.sendMessage({ type: 'tooMany', contentId: id }) as Promise<TooManyReply | undefined>)
+      .then((r) => {
+        if (!r || 'off' in r) return;
+        if (r.delay == null) {
+          document.title = `✕ 再試行を中止 (${r.max}回) · ${id}`;
+          return;
+        }
+        // タイトルを変えるたびに background が起こされるので、残り秒数を毎秒書き換えずに
+        // 再試行の時刻を 1 回だけ出す
+        const due = new Date(Date.now() + r.delay).toLocaleTimeString('ja-JP', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+        document.title = `⏳ ${due} に再試行 (${r.attempt}/${r.max}) · ${id}`;
+        setTimeout(() => location.reload(), r.delay);
+      })
+      .catch(() => {});
     return;
   }
 
@@ -101,7 +106,9 @@ function main(): void {
   function watch(): void {
     stop();
     observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-    limit = setTimeout(() => { if (!passwordFor) stop(); }, WATCH_LIMIT);
+    limit = setTimeout(() => {
+      if (!passwordFor) stop();
+    }, WATCH_LIMIT);
     check();
   }
 
