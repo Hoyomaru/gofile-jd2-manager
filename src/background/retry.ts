@@ -12,7 +12,11 @@ const RETRY_GAP = 2_000;
 const RETRY_RESET = 10 * 60_000; // 最後の再試行からこれだけ経ったら回数を数え直す
 
 // storage.session の retry = { tabId: 記録 }
-interface RetryRecord { attempt: number; at: number; gaveUp?: boolean }
+interface RetryRecord {
+  attempt: number;
+  at: number;
+  gaveUp?: boolean;
+}
 type RetryMap = Record<string, RetryRecord>;
 
 export const getRetryMap = async (): Promise<RetryMap> =>
@@ -21,8 +25,10 @@ export const getRetryMap = async (): Promise<RetryMap> =>
 export async function handleTooMany(tabId: TabId): Promise<TooManyReply> {
   const { autoRetry } = await getSettings();
   if (!autoRetry) return { off: true };
-  const { retry = {}, nextSlot = 0 } =
-    (await browser.storage.session.get(['retry', 'nextSlot'])) as { retry?: RetryMap; nextSlot?: number };
+  const { retry = {}, nextSlot = 0 } = (await browser.storage.session.get(['retry', 'nextSlot'])) as {
+    retry?: RetryMap;
+    nextSlot?: number;
+  };
   const now = Date.now();
   const prev = retry[tabId];
   const attempt = prev && now - prev.at < RETRY_RESET ? prev.attempt + 1 : 1;
@@ -57,13 +63,16 @@ export async function retryGaveUp(): Promise<{ busy?: true }> {
   if (retryingGaveUp) return { busy: true };
   retryingGaveUp = true;
   try {
-    const tabIds = (await enqueue(async () => {
-      const retry = await getRetryMap();
-      const ids = Object.keys(retry).filter((k) => retry[k]!.gaveUp).map(Number);
-      for (const id of ids) delete retry[id];
-      await browser.storage.session.set({ retry });
-      return ids;
-    })) ?? []; // enqueue は失敗時に undefined を返す
+    const tabIds =
+      (await enqueue(async () => {
+        const retry = await getRetryMap();
+        const ids = Object.keys(retry)
+          .filter((k) => retry[k]!.gaveUp)
+          .map(Number);
+        for (const id of ids) delete retry[id];
+        await browser.storage.session.set({ retry });
+        return ids;
+      })) ?? []; // enqueue は失敗時に undefined を返す
     let reloaded = 0;
     for (const id of tabIds) {
       if (reloaded++ > 0) await sleep(REOPEN_GAP);

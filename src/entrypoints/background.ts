@@ -40,7 +40,9 @@ function main(): void {
   globalThis.handleMenuClick = handleMenuClick;
 
   browser.runtime.onMessage.addListener(onMessage);
-  browser.contextMenus.onClicked.addListener((info, tab) => { handleMenuClick(info, tab).catch((e: unknown) => console.warn(e)); });
+  browser.contextMenus.onClicked.addListener((info, tab) => {
+    handleMenuClick(info, tab).catch((e: unknown) => console.warn(e));
+  });
 
   const ensureAlarm = () => browser.alarms.create(PRUNE_ALARM, { periodInMinutes: 60 });
   browser.runtime.onInstalled.addListener(() => {
@@ -48,7 +50,10 @@ function main(): void {
     enqueue(pruneLog);
     createMenu();
   });
-  browser.runtime.onStartup.addListener(() => { ensureAlarm(); enqueue(pruneLog); });
+  browser.runtime.onStartup.addListener(() => {
+    ensureAlarm();
+    enqueue(pruneLog);
+  });
   browser.alarms.onAlarm.addListener((a) => {
     if (a.name === PRUNE_ALARM) enqueue(pruneLog);
     if (a.name === QUEUE_ALARM) void pumpQueue();
@@ -77,8 +82,12 @@ function main(): void {
 
   // 待ち行列：タブが閉じた・別のページへ移った（Gofile のタブが減ったかもしれない）時に続きを開く。
   // service worker が起きた時にも、止まる前の続きを開く（ブラウザを起動し直した後の分は一時停止にする）
-  browser.tabs.onRemoved.addListener(() => { void pumpQueue(); });
-  browser.tabs.onUpdated.addListener((_tabId, changeInfo) => { if (changeInfo.url) void pumpQueue(); });
+  browser.tabs.onRemoved.addListener(() => {
+    void pumpQueue();
+  });
+  browser.tabs.onUpdated.addListener((_tabId, changeInfo) => {
+    if (changeInfo.url) void pumpQueue();
+  });
   void pumpQueue();
 
   browser.tabs.onRemoved.addListener((tabId) => {

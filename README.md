@@ -141,7 +141,9 @@ npm run build       # .output/chrome-mv3/ にビルドする
 npm run typecheck   # 型チェック
 npm test            # 単体テスト（Vitest）
 npm run e2e         # ビルドしてから E2E テスト（Playwright）
-npm run check       # 型チェック・単体テスト・E2E をまとめて
+npm run lint        # lint と書式を確かめる（Biome。直しはしない）
+npm run format      # 書式をそろえ、安全に直せる lint の指摘を直す
+npm run check       # lint・型チェック・単体テスト・E2E をまとめて
 ```
 
 - 開発中に「パッケージ化されていない拡張機能を読み込む」で選ぶフォルダ
@@ -180,7 +182,8 @@ npm run check       # 型チェック・単体テスト・E2E をまとめて
   - `tests/background.test.ts`：background を Node で動かすテスト。chrome API は `tests/fake-chrome.ts` の作り物（storage はメモリ、タブは配列）に置き換え、メッセージを送ってタブや storage がどう変わるかを見ます。background が使う chrome API を増やした時は、`fake-chrome.ts` にも足してください
   - `tests/e2e/`：ビルドした拡張機能を Playwright の Chromium に入れて動かすテスト。gofile.io への要求は作り物のページ（`tests/e2e/fake-gofile.mjs`）で返し、ほかの要求と名前解決は止めるので、外へは通信しません。初めて動かす時は `npx playwright install chromium` でブラウザを入れてください。`HEADED=1` を付けると画面を出して動かします
   - 履歴（`log`）と済み（`done`）の読み書きは background の 1 本の列（`withLog`）でだけ行い、書くのは `src/background/log.ts` と `done.ts` だけです。ポップアップと設定の画面からは storage.local に直接書かず、メッセージで background に頼みます（テストで見張っています）
-- GitHub に push すると、CI（`.github/workflows/ci.yml`）で型チェック・単体テスト（Node 24・26）・ビルド・manifest のチェック・E2E が走ります
+- lint と書式は [Biome](https://biomejs.dev/) で見ます（設定は `biome.json`。linkex-jd2 とそろえています）。指摘が誤りのときは、その行に `biome-ignore` と理由を書きます
+- GitHub に push すると、CI（`.github/workflows/ci.yml`）で lint と書式・型チェック・単体テスト（Node 24・26）・ビルド・manifest のチェック・E2E が走ります
 - リリース：`package.json` の version を上げてコミットし、同じ名前のタグ（例：`v0.8.0`）を付けて push すると、`.github/workflows/release.yml` が ZIP（`gofile-tab-cleaner-v<版>.zip`。中にはビルドした拡張機能のファイルだけが入ります）を作って「下書き」の Release に付けます。GitHub の画面で中身を確かめてから公開してください。手元で作るなら `npm run zip`（`.output/` にできます）
 - アイコン（`src/public/icons/`）は PowerShell のスクリプトで作りました。作り直す時は、履歴から `git restore --source=v0.5.0 tools/make-icons.ps1` で元の場所に戻し、`pwsh tools/make-icons.ps1` を実行して、できた `icons/` を `src/public/icons/` に移してください（Windows）。終わったら `tools/` は消してかまいません
 - gofile-jd2 からの知らせの形は `window.postMessage({ source: 'gofile-jd2', type: 'sent', urls: [...] }, location.origin)` です（`src/entrypoints/content.ts` が受け取ります）

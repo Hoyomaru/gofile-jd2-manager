@@ -14,7 +14,12 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
-  autoNotFound: true, autoDedupe: true, autoRetry: true, autoDone: true, retentionDays: 7, openLimit: 0,
+  autoNotFound: true,
+  autoDedupe: true,
+  autoRetry: true,
+  autoDone: true,
+  retentionDays: 7,
+  openLimit: 0,
 };
 // ポップアップで選べる上限（0 = 上限なし）
 export const OPEN_LIMITS = [0, 5, 10, 20] as const;
@@ -90,9 +95,7 @@ export interface OpenSkipped {
   done: number; // 済み
   full: number; // 待ち行列の上限（QUEUE_MAX）を超えた
 }
-export type OpenListResult =
-  | { error: string }
-  | { queued: number; skipped: OpenSkipped; unreadable: number };
+export type OpenListResult = { error: string } | { queued: number; skipped: OpenSkipped; unreadable: number };
 
 // tooMany メッセージの応答（off: 自動の再試行がオフ / delay: null で中止 / delay ミリ秒後に再読み込み）
 export type TooManyReply = { off: true } | { delay: null; max: number } | { delay: number; attempt: number; max: number };
@@ -134,8 +137,13 @@ export interface DoneExport {
   done: DoneRecord;
 }
 
-export const makeDoneExport = (done: DoneRecord, now = Date.now()): DoneExport =>
-  ({ format: DONE_EXPORT_FORMAT, version: 1, exportedAt: now, count: Object.keys(done).length, done });
+export const makeDoneExport = (done: DoneRecord, now = Date.now()): DoneExport => ({
+  format: DONE_EXPORT_FORMAT,
+  version: 1,
+  exportedAt: now,
+  count: Object.keys(done).length,
+  done,
+});
 
 // 読み込んだ JSON から済みの記録を取り出す。書き出した形と、中身だけ（{ contentId: 時刻 }）の形を受け付ける。
 // ID（英数字）と時刻（正の数）の形が違うものは捨てて invalid に数える。どちらの形でもなければ null
@@ -158,14 +166,22 @@ export function parseDoneExport(data: unknown): { done: DoneRecord; invalid: num
 }
 
 // 新しい時刻を残して合わせ、max を超えたら古いものから消す。added・updated は消す前に数える
-export function mergeDone(current: DoneRecord, incoming: DoneRecord, max = DONE_MAX):
-  { done: DoneRecord; added: number; updated: number } {
+export function mergeDone(
+  current: DoneRecord,
+  incoming: DoneRecord,
+  max = DONE_MAX,
+): { done: DoneRecord; added: number; updated: number } {
   const merged: DoneRecord = { ...current };
   let added = 0;
   let updated = 0;
   for (const [id, at] of Object.entries(incoming)) {
-    if (!isDone(merged, id)) { merged[id] = at; added++; }
-    else if (at > merged[id]!) { merged[id] = at; updated++; }
+    if (!isDone(merged, id)) {
+      merged[id] = at;
+      added++;
+    } else if (at > merged[id]!) {
+      merged[id] = at;
+      updated++;
+    }
   }
   return { done: capDone(merged, max), added, updated };
 }

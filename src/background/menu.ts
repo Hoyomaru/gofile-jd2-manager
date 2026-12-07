@@ -11,14 +11,17 @@ const MENU_ID = 'openGofileLinks';
 // 入れた時・更新した時に作る。更新した時は前の版のメニューが残っているので、作り直して設定を入れ替える
 export function createMenu(): void {
   browser.contextMenus.removeAll(() => {
-    browser.contextMenus.create({
-      id: MENU_ID,
-      title: 'Gofile のリンクをまとめて開く',
-      contexts: ['page', 'selection', 'link'],
-      // リンクの上で右クリックした時は、Gofile のリンクの時だけ出す（ほかのリンクでは開くものがない）。
-      // 何もないところや選択範囲では、この指定は効かずに出る（*.gofile.io は gofile.io も含む）
-      targetUrlPatterns: ['*://*.gofile.io/d/*'],
-    }, () => void browser.runtime.lastError);
+    browser.contextMenus.create(
+      {
+        id: MENU_ID,
+        title: 'Gofile のリンクをまとめて開く',
+        contexts: ['page', 'selection', 'link'],
+        // リンクの上で右クリックした時は、Gofile のリンクの時だけ出す（ほかのリンクでは開くものがない）。
+        // 何もないところや選択範囲では、この指定は効かずに出る（*.gofile.io は gofile.io も含む）
+        targetUrlPatterns: ['*://*.gofile.io/d/*'],
+      },
+      () => void browser.runtime.lastError,
+    );
   });
 }
 
@@ -27,7 +30,7 @@ export function createMenu(): void {
 function collectLinks(): string {
   const sel = getSelection();
   const lines: string[] = [];
-  if (sel && sel.rangeCount && !sel.isCollapsed) {
+  if (sel?.rangeCount && !sel.isCollapsed) {
     for (let i = 0; i < sel.rangeCount; i++) {
       for (const a of sel.getRangeAt(i).cloneContents().querySelectorAll<HTMLAnchorElement>('a[href]')) lines.push(a.href);
     }
@@ -49,7 +52,8 @@ export async function handleMenuClick(info: Browser.contextMenus.OnClickData, ta
   if (info.menuItemId !== MENU_ID) return undefined;
   let text = info.linkUrl || '';
   if (!text && tab?.id != null) {
-    const res = await browser.scripting.executeScript({ target: { tabId: tab.id, frameIds: [info.frameId ?? 0] }, func: collectLinks })
+    const res = await browser.scripting
+      .executeScript({ target: { tabId: tab.id, frameIds: [info.frameId ?? 0] }, func: collectLinks })
       .catch(() => null);
     text = res?.[0]?.result || '';
   }
@@ -64,9 +68,10 @@ export async function handleMenuClick(info: Browser.contextMenus.OnClickData, ta
   // 右クリックには結果を返す先がないので、右クリックしたページに出す（読めないページでは出さない）。
   // 拾うのはページのリンクと文字なので、Gofile 以外のリンクなどを「読み取れなかった行」としては数えない
   if (r && tab?.id != null) {
-    showToast(tab.id, !('queued' in r) ? openResultText(r)
-      : !r.queued && !hasSkipped(r) ? NO_LINKS
-      : openResultText({ ...r, unreadable: 0 }));
+    showToast(
+      tab.id,
+      !('queued' in r) ? openResultText(r) : !r.queued && !hasSkipped(r) ? NO_LINKS : openResultText({ ...r, unreadable: 0 }),
+    );
   }
   return r;
 }
@@ -92,8 +97,13 @@ function toastInPage(message: string): void {
   box.setAttribute('role', 'status');
   box.textContent = `Gofile Tab Cleaner：${message}`;
   box.style.cssText = [
-    'max-width:360px', 'padding:10px 14px', 'border-radius:8px', 'font:13px/1.5 system-ui,sans-serif',
-    'color:#fff', 'background:#1d2228', 'box-shadow:0 2px 10px rgba(0,0,0,.3)',
+    'max-width:360px',
+    'padding:10px 14px',
+    'border-radius:8px',
+    'font:13px/1.5 system-ui,sans-serif',
+    'color:#fff',
+    'background:#1d2228',
+    'box-shadow:0 2px 10px rgba(0,0,0,.3)',
   ].join(';');
   root.append(box);
   document.documentElement.append(host);
@@ -102,5 +112,6 @@ function toastInPage(message: string): void {
 
 declare global {
   // 確認用（service worker から直接呼べるように。E2E テストでも使う）
+  // biome-ignore lint/suspicious/noRedeclare: globalThis の型の宣言で、上の export とは別のもの（background.ts で globalThis に入れる）
   var handleMenuClick: (info: Browser.contextMenus.OnClickData, tab?: Tab) => Promise<OpenListResult | undefined>;
 }

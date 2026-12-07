@@ -64,7 +64,8 @@ export function updateBadgeSoon(): void {
     ].filter(Boolean);
     const n = st.duplicates + st.gaveUp + st.password;
     await browser.action.setBadgeText({ text: n ? String(n) : '' }).catch(() => {});
-    await browser.action.setTitle({ title: parts.length ? `${APP_NAME}\n手を付けたほうがいいタブ：${parts.join('・')}` : APP_NAME })
+    await browser.action
+      .setTitle({ title: parts.length ? `${APP_NAME}\n手を付けたほうがいいタブ：${parts.join('・')}` : APP_NAME })
       .catch(() => {});
   }, BADGE_DELAY);
 }

@@ -92,7 +92,9 @@ test('parseGofileList: 1 行に複数・文の中の URL も拾う', () => {
 });
 
 test('parseGofileList: 単語・短い語・別のドメインは拾わず、読めなかった行を数える', () => {
-  const r = gofile.parseGofileList(['Download', 'Mirror', 'ab12', 'notgofile.io/d/AbC123', 'https://example.com/d/AbC123'].join('\r\n'));
+  const r = gofile.parseGofileList(
+    ['Download', 'Mirror', 'ab12', 'notgofile.io/d/AbC123', 'https://example.com/d/AbC123'].join('\r\n'),
+  );
   assert.deepEqual(r.urls, []);
   assert.equal(r.skipped, 5);
 });
@@ -114,11 +116,15 @@ test('parseGofileList: 末尾の / やクエリの後ろに区切り文字で続
     assert.deepEqual(gofile.parseGofileList(text).urls, ['https://gofile.io/d/Aaa111', 'https://gofile.io/d/Bbb222'], label);
   }
   // クエリの後ろの #file= は今までどおり残す
-  assert.deepEqual(gofile.parseGofileList('https://gofile.io/d/Aaa111?x=1#file=f-1').urls, ['https://gofile.io/d/Aaa111#file=f-1']);
+  assert.deepEqual(gofile.parseGofileList('https://gofile.io/d/Aaa111?x=1#file=f-1').urls, [
+    'https://gofile.io/d/Aaa111#file=f-1',
+  ]);
 });
 
 test('parseGofileList: スキームとホスト名の大文字小文字は問わない（ID とパスは区別する）', () => {
-  const r = gofile.parseGofileList(['Gofile.io/d/Aaa111', 'HTTPS://GOFILE.IO/d/Bbb222', 'https://Www.Gofile.io/d/Ccc333'].join('\n'));
+  const r = gofile.parseGofileList(
+    ['Gofile.io/d/Aaa111', 'HTTPS://GOFILE.IO/d/Bbb222', 'https://Www.Gofile.io/d/Ccc333'].join('\n'),
+  );
   assert.deepEqual(r.urls, ['https://gofile.io/d/Aaa111', 'https://gofile.io/d/Bbb222', 'https://gofile.io/d/Ccc333']);
   // パスの /d/ は contentIdFromUrl と同じく小文字だけ
   assert.deepEqual(gofile.parseGofileList('https://gofile.io/D/Aaa111').urls, []);
@@ -143,7 +149,12 @@ test('parseGofileList: 空・null でも落ちない', () => {
 
 // ---- probe（ページの判定）----
 // ページの中で動く関数なので、使う分だけの document を作り物で用意する
-interface FakePage { title?: string; bodyText?: string; h1s?: string[]; password?: boolean }
+interface FakePage {
+  title?: string;
+  bodyText?: string;
+  h1s?: string[];
+  password?: boolean;
+}
 function withDocument<T>({ title = '', bodyText = '', h1s = [], password = false }: FakePage, fn: () => T): T {
   const g = globalThis as { document?: unknown };
   const saved = g.document;
@@ -203,8 +214,14 @@ test('withinRetention: 日数を過ぎた履歴を除き、0 なら全部残す'
     { at: now - 6 * day, url: 'b' },
     { at: now - 8 * day, url: 'c' },
   ];
-  assert.deepEqual(tabCleaner.withinRetention(log, 7).map((e) => e.url), ['a', 'b']);
-  assert.deepEqual(tabCleaner.withinRetention(log, 0).map((e) => e.url), ['a', 'b', 'c']);
+  assert.deepEqual(
+    tabCleaner.withinRetention(log, 7).map((e) => e.url),
+    ['a', 'b'],
+  );
+  assert.deepEqual(
+    tabCleaner.withinRetention(log, 0).map((e) => e.url),
+    ['a', 'b', 'c'],
+  );
 });
 
 test('isDone: 自分のキーだけを見て、プロトタイプにある名前は済みにしない', () => {
@@ -218,15 +235,27 @@ test('isDone: 自分のキーだけを見て、プロトタイプにある名前
 });
 
 // ---- まとめて開いた結果の文（ポップアップと右クリックの知らせで同じものを使う）----
-const skipped = (s: Partial<Record<'open' | 'queued' | 'notFound' | 'done' | 'full', number>>) =>
-  ({ open: 0, queued: 0, notFound: 0, done: 0, full: 0, ...s });
+const skipped = (s: Partial<Record<'open' | 'queued' | 'notFound' | 'done' | 'full', number>>) => ({
+  open: 0,
+  queued: 0,
+  notFound: 0,
+  done: 0,
+  full: 0,
+  ...s,
+});
 test('openResultText: 待ち行列に入れた数・飛ばした数・読めなかった行を 1 文にする', () => {
-  assert.equal(tabCleaner.openResultText({ queued: 2, skipped: skipped({ open: 1, done: 3 }), unreadable: 1 }),
-    '2 件を待ち行列に入れました。飛ばした分：開いている 1・済み 3。読み取れなかった行 1 件');
-  assert.equal(tabCleaner.openResultText({ queued: 0, skipped: skipped({ notFound: 2 }), unreadable: 0 }),
-    '開くものはありませんでした。飛ばした分：不存在 2');
-  assert.equal(tabCleaner.openResultText({ queued: 1, skipped: skipped({ queued: 2, full: 5 }), unreadable: 0 }),
-    '1 件を待ち行列に入れました。飛ばした分：待ち行列にある 2・上限（2000 件）を超えた 5');
+  assert.equal(
+    tabCleaner.openResultText({ queued: 2, skipped: skipped({ open: 1, done: 3 }), unreadable: 1 }),
+    '2 件を待ち行列に入れました。飛ばした分：開いている 1・済み 3。読み取れなかった行 1 件',
+  );
+  assert.equal(
+    tabCleaner.openResultText({ queued: 0, skipped: skipped({ notFound: 2 }), unreadable: 0 }),
+    '開くものはありませんでした。飛ばした分：不存在 2',
+  );
+  assert.equal(
+    tabCleaner.openResultText({ queued: 1, skipped: skipped({ queued: 2, full: 5 }), unreadable: 0 }),
+    '1 件を待ち行列に入れました。飛ばした分：待ち行列にある 2・上限（2000 件）を超えた 5',
+  );
   assert.equal(tabCleaner.openResultText({ error: 'x' }), '開けませんでした（x）。');
   assert.match(tabCleaner.openResultText(null), /応答がありません/);
 });
@@ -243,12 +272,21 @@ test('済みの記録: 書き出した形をそのまま読み込める', () => 
 });
 
 test('済みの記録: ID と時刻の形が違うものは数えて捨て、知らない形は null', () => {
-  const r = tabCleaner.parseDoneExport(JSON.parse(
-    '{"format":"gofile-tab-cleaner/done","version":1,"done":{"Ok1234":1,"bad-id":2,"__proto__":3,"NoTime1":"x","Neg111":-1}}',
-  ));
+  const r = tabCleaner.parseDoneExport(
+    JSON.parse(
+      '{"format":"gofile-tab-cleaner/done","version":1,"done":{"Ok1234":1,"bad-id":2,"__proto__":3,"NoTime1":"x","Neg111":-1}}',
+    ),
+  );
   assert.deepEqual(r, { done: { Ok1234: 1 }, invalid: 4 });
   assert.equal(Object.getPrototypeOf(r!.done), Object.prototype);
-  for (const v of [null, 1, 'x', [], { format: 'other/thing', done: {} }, { format: 'gofile-tab-cleaner/done', version: 2, done: {} }]) {
+  for (const v of [
+    null,
+    1,
+    'x',
+    [],
+    { format: 'other/thing', done: {} },
+    { format: 'gofile-tab-cleaner/done', version: 2, done: {} },
+  ]) {
     assert.equal(tabCleaner.parseDoneExport(v), null, JSON.stringify(v));
   }
 });

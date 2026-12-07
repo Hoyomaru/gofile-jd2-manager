@@ -65,7 +65,10 @@ export async function openList(text: string, { bareIds = true } = {}): Promise<O
     if (open.has(id)) skipped.open++;
     else if (notFound.has(id)) skipped.notFound++;
     else if (isDone(done, id)) skipped.done++;
-    else { toQueue.push(url); open.add(id); }
+    else {
+      toQueue.push(url);
+      open.add(id);
+    }
   }
   const r = toQueue.length ? await addToQueue(toQueue.map((url) => ({ url }))) : { added: 0, queued: 0, full: 0 };
   skipped.queued = r.queued;
