@@ -264,6 +264,11 @@ test('右クリック: Gofile のリンクが見つからなければ、そう�
 // storage.session の queueLive がない（ブラウザを起動し直した・拡張機能を入れ直した）待ち行列は、開かずに一時停止にする
 
 const openedIds = () => chrome._state.tabs.map((t) => (t.pendingUrl || t.url).replace('https://gofile.io/d/', ''));
+// cond を満たすまで、時計を 20 ミリ秒ずつ進める。
+// cond には、確かめたい最後の状態を書く（途中の目印で止めない）。時計を進めている間に予約した setImmediate は
+// 1 ミリ秒後に回されるので、storage の読み書きが続く処理は 1 回ごとに時計が 1 ミリ秒進む。
+// 20 ミリ秒の区切りがちょうど処理の途中に来ると、その時点で止まる（例：タブは開いたが、待ち行列からはまだ外していない）。
+// 区切りがどこに来るかは、時計が実際の時間でも進む分（shouldAdvanceTime）で変わるので、負荷が高い時だけまれに起きる
 async function waitFor(cond: () => boolean, timeout = 4000): Promise<void> {
   for (const end = Date.now() + timeout; !cond(); await sleep(20)) {
     if (Date.now() > end) throw new Error('時間内に条件を満たしませんでした');
@@ -293,8 +298,9 @@ test('待ち行列: 開いている Gofile のタブが上限に達している�
   assert.deepEqual(st.queue, { remaining: 1, paused: false, waiting: true, limit: 1 });
 
   await chrome.tabs.remove(1);
-  await waitFor(() => openedIds().includes('Next11'));
-  assert.equal(queueOf(), undefined);
+  // タブを開いてから待ち行列から外すので、外し終わるまで待つ
+  await waitFor(() => openedIds().includes('Next11') && !queueOf());
+  assert.deepEqual(openedIds(), ['Next11']);
 });
 
 test('待ち行列: 一時停止の間は開かず、再開すると開く。中止すると空にする', async () => {
