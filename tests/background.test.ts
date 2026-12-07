@@ -1,6 +1,6 @@
 // background（入り口 src/entrypoints/background.ts と、処理を分けた src/background/）のテスト。chrome API は tests/fake-chrome.ts の作り物で置き換えて動かす。
 // 実行: npm test
-import { test, beforeEach } from 'vitest';
+import { test, beforeEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +18,14 @@ const BACKGROUND = [
 ];
 const POPUP = path.join(root, 'src/entrypoints/popup/main.ts');
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// 時計は作り物にする。テストの待ち（sleep・waitFor）は時計を進めるだけで、実際には待たない（待ち行列の 1.5 秒の間隔など）。
+// setImmediate も作り物にする：fake-chrome の storage の読み書き（tick）も同じ時計で進み、待ちの間に順に終わる。
+// shouldAdvanceTime: 作り物の時計も実際の時間で（1 ミリ秒ずつ）進む。テストが直接 await した処理の中に待ちがあっても止まらない
+vi.useFakeTimers({
+  shouldAdvanceTime: true, advanceTimeDelta: 1,
+  toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'Date'],
+});
+const sleep = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const gofileTab = (id: number, contentId: string, extra: Partial<FakeTab> = {}): FakeTab => ({
   id, windowId: 1, url: `https://gofile.io/d/${contentId}`, title: `${contentId} · Gofile`,
   active: false, pinned: false, status: 'complete', ...extra,
