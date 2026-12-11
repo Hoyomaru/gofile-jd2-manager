@@ -199,6 +199,7 @@ test('tabCleaner: 既定値と上限', () => {
     autoDedupe: true,
     autoRetry: true,
     autoDone: true,
+    jdApiUrl: 'http://127.0.0.1:3128',
     retentionDays: 7,
     openLimit: 0,
   });

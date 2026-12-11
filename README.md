@@ -5,7 +5,7 @@ Gofile のコンテンツタブ（`https://gofile.io/d/<contentId>`）を整理�
 - **不存在タブの自動クローズ**：削除済み・存在しないコンテンツのタブを閉じます
 - **重複タブの整理**：同じコンテンツのタブが複数あれば、最初に開いたタブだけを残します
 - **Too many requests の自動再読み込み**：アクセス集中で開けなかったタブを、時間をおいて開き直します
-- **ダウンロード済みタブの自動クローズ**：[gofile-jd2](https://github.com/Hoyomaru/gofile-jd2) で JD2 へ送ったコンテンツを、また開いたら閉じます
+- **ダウンロード済みタブの自動クローズ**：[gofile-jd2](https://github.com/Hoyomaru/gofile-jd2) で JD2 へ送り、JD2 で落とし終えたコンテンツを、また開いたら閉じます
 - **URL をまとめて開く**：貼り付けた一覧や、右クリックしたページの Gofile リンクを待ち行列に入れ、間隔をあけて少しずつ開きます。同時に開いておくタブの数に上限を付けられ、途中で止めたり、やめたりできます
 
 <img src="docs/popup.jpg" alt="ポップアップの画面" width="360">
@@ -88,15 +88,22 @@ Chrome ウェブストアには公開していないので、手動で読み込�
 
 ### ダウンロード済み
 
-[gofile-jd2](https://github.com/Hoyomaru/gofile-jd2) が JD2 へ送れた時にページへ出す知らせを受け取り、そのコンテンツを「済み」として覚えます（gofile-jd2 側もこの知らせに対応した版が必要です）。
+[gofile-jd2](https://github.com/Hoyomaru/gofile-jd2) が JD2 へ送れた時にページへ出す知らせを受け取り、JD2 で落とし終えたのを見届けてから、そのコンテンツを「済み」として覚えます（gofile-jd2 側もこの知らせに対応した版が必要です）。
 
+- 送れたコンテンツは、まず「JD2 待ち」として覚えます。1 分ごとに JD2 のローカル API でダウンロード一覧を見て、そのコンテンツのファイルを全部落とし終えたら済みにします。待っている数はポップアップに出ます
+  - JD2 の一覧のリンクの URL（送ったフォルダの URL `https://gofile.io/d/<contentId>` のまま入ります）で、送ったコンテンツと結び付けます
+  - 落としている途中・JD2 で失敗した・無効やスキップにされた・リンクグラバーに残っている間は、待ったままです（JD2 で再試行されることもあるため）。7 日たっても落とし終えなければ、済みにせずに待ちから外します
+  - 送ってから 10 分たっても JD2 の一覧（ダウンロード一覧・リンクグラバー）に出てこなければ、済みにせずに待ちから外します
+  - JD2 の「完了したダウンロードを削除」（詳細設定の `GeneralSettings.CleanupAfterDownloadAction`）で、落とし終えたリンクが一覧から消えても済みになります。落とし終える前に消えた時は、最後に見た受け取り量と速さで判断し、足りていなければ済みにしません（手で消した時など）
+- JD2 のローカル API を使うには、JD2 の「設定 → 詳細設定」で `Deprecated Api` を検索して有効にし、JD2 を再起動します（接続先はふつう `http://127.0.0.1:3128`。設定の画面で変えられ、「つながるか確かめる」で確かめられます）
+- JD2 につながらない時（JD2 が動いていない・`Deprecated Api` がオフ）と、設定の画面で接続先を空にした時は、見届けずに送れた時点で済みにします（前の版と同じ動き）
 - 済みのコンテンツのタブを新しく開くと、URL で判断して閉じます
 - `…/d/<フォルダ>#file=<ID>` のようにフォルダの一部のファイルだけ送った時は、済みにしません（残りのファイルを取りに戻れるように）
 - 次のタブは、開いている間は閉じません（もう一度落としたい時は ↻ で開きます）
   - 送ったタブ自身
   - 「最近閉じたタブ」の ↻ で開き直したタブ
   - 履歴をたどって開いたタブ：戻る・進む、「閉じたタブを開く」（Ctrl+Shift+T）、ブラウザを起動した時の復元（まだ読み込んでいない復元タブも含む）
-- 記録は期限なしで 20,000 件まで残ります（超えたら古いものから消えます）。設定の画面で件数を確かめたり、消したりできます
+- 記録は期限なしで 20,000 件まで残ります（超えたら古いものから消えます）。設定の画面で件数を確かめたり、消したりできます（消すと JD2 待ちも消えます）
 - 設定の画面の「書き出す」で記録をファイル（.json）に保存し、「読み込む」で別の環境に足せます。拡張機能を入れ直す時や、読み込むフォルダを移す時（Chrome は別の拡張機能として扱うので、記録が空になります）に使ってください。読み込む時は今の記録に足し、同じコンテンツは新しいほうの時刻を残します
 
 ### パスワード待ち
@@ -125,9 +132,11 @@ URL の `/d/` の後ろ（contentId）が同じタブを重複とみなします
 | `gofile.io` へのアクセス | Gofile タブの URL とタイトルを見て重複・不存在のタブを閉じる、不存在表示の検出 |
 | `scripting` | 手動整理の時、タブの表示内容を確認する |
 | `storage` | 設定・「最近閉じたタブ」の履歴・待ち行列を保存する（外部には送信しません） |
-| `alarms` | 保存期間を過ぎた履歴を1時間ごとに削除する・待ち行列が裏で止まった時に1分以内に続きを開く |
+| `alarms` | 保存期間を過ぎた履歴を1時間ごとに削除する・待ち行列が裏で止まった時に1分以内に続きを開く・JD2 待ちを1分ごとに確かめる |
 | `contextMenus` | 右クリックメニュー「Gofile のリンクをまとめて開く」を出す |
 | `activeTab` | 右クリックメニューを選んだ時だけ、そのページの中の Gofile リンクを読む |
+| `127.0.0.1`・`localhost` へのアクセス（http） | このパソコンで動いている JD2 のローカル API に、送ったコンテンツを落とし終えたかを聞く（ダウンロード一覧を読むだけで、JD2 の操作はしません） |
+| `declarativeNetRequestWithHostAccess` | JD2 へのリクエストから `Origin` ヘッダーを外す（JD2 は Origin 付きのリクエストを断るため）。この拡張機能から `127.0.0.1`・`localhost` へ送るものにだけ効きます。インストールの時に警告は出ません |
 
 `tabs` 権限（すべてのタブの URL を読む権限）は使いません。Gofile 以外のタブの URL やタイトルは、この拡張機能からは見えません（右クリックメニューを選んだ時だけ、そのページのリンクを読みます）。
 
@@ -163,15 +172,16 @@ npm run check       # lint・型チェック・単体テスト・E2E をまと�
   - `src/background/`：service worker の処理を役割ごとに分けたもの
     - `core.ts`：設定・タブの URL・処理の列（`enqueue`・`withLog`）
     - `log.ts`：履歴と済みの記録の読み書き。`close.ts`：タブを閉じて履歴に残す・不存在の報告
-    - `dedupe.ts`：重複タブの整理。`done.ts`：ダウンロード済みの記録と、済みのタブを閉じる。`auto-clean.ts`：自動の整理をまとめて動かす
+    - `dedupe.ts`：重複タブの整理。`done.ts`：ダウンロード済みの記録（JD2 待ち `jdPending` の見張りも）と、済みのタブを閉じる。`auto-clean.ts`：自動の整理をまとめて動かす
+    - `jd2.ts`：JD2 のローカル API を呼ぶ（切られたら呼び直す）。`origin-rule.ts`：JD2 へのリクエストの Origin を外す決まり
     - `retry.ts`：Too many requests の再試行。`password.ts`：パスワード待ちの記録
     - `open.ts`：履歴から開き直す・一覧のリンクを待ち行列に入れる。`queue.ts`：待ち行列（storage.local の `openQueue` に残し、上限と間隔を守って開く。読み書きはここだけ）。`menu.ts`：右クリックメニュー
     - `scan.ts`：手動の一括整理。`status.ts`：ポップアップの状況とアイコンのバッジ。`messages.ts`：メッセージの受け口
   - `src/entrypoints/content.ts`：Gofile のページで動く（不存在・Too many requests・パスワード待ちの検出、gofile-jd2 からの知らせ）
   - `src/entrypoints/probe.ts`：手動整理の時にタブへ入れてページを判定する（ビルドすると `probe.js`）
   - `src/entrypoints/popup/`：ポップアップ（高さは 600px までに収める。E2E テストで見張っています）
-  - `src/entrypoints/options/`：設定の画面（タブで開く。履歴の保存期間・済みの記録の書き出し・読み込み・消去）。色と部品はポップアップの `style.css` を使います
-  - `src/utils/gofile.ts`：Gofile の URL と画面の見分け方。`src/utils/tab-cleaner.ts`：設定の既定値・上限・storage の形。`src/utils/confirm-twice.ts`：2 回押して確定するボタン
+  - `src/entrypoints/options/`：設定の画面（タブで開く。履歴の保存期間・JD2 の接続先・済みの記録の書き出し・読み込み・消去）。色と部品はポップアップの `style.css` を使います
+  - `src/utils/gofile.ts`：Gofile の URL と画面の見分け方。`src/utils/tab-cleaner.ts`：設定の既定値・上限・storage の形。`src/utils/confirm-twice.ts`：2 回押して確定するボタン。`src/utils/jd2.ts`：JD2 で落とし終えたかの判定と、JD2 の接続先の確かめ（`tests/jd2.test.ts`）
   - `src/public/icons/`：アイコン（そのまま出力にコピーされる）
   - `manifest.json` は `wxt.config.ts` とそれぞれの entrypoint から作られます（version は `package.json` から取ります）
 - background で chrome API を呼ぶ処理とリスナーの登録は、すべて `main()` の中に書きます（WXT はビルドの時に entrypoint のファイルを読み込むので、外に書いた処理はビルド中にも動いてしまいます）。`src/background/` のモジュールも、読み込んだだけでは chrome API を呼ばないようにしてください
@@ -180,7 +190,7 @@ npm run check       # lint・型チェック・単体テスト・E2E をまと�
 - テスト
   - `tests/gofile.test.ts`：URL・タイトル・画面の判定、URL の一覧の読み取り、共通の値
   - `tests/background.test.ts`：background を Node で動かすテスト。chrome API は `tests/fake-chrome.ts` の作り物（storage はメモリ、タブは配列）に置き換え、メッセージを送ってタブや storage がどう変わるかを見ます。background が使う chrome API を増やした時は、`fake-chrome.ts` にも足してください
-  - `tests/e2e/`：ビルドした拡張機能を Playwright の Chromium に入れて動かすテスト。gofile.io への要求は作り物のページ（`tests/e2e/fake-gofile.mjs`）で返し、ほかの要求と名前解決は止めるので、外へは通信しません。初めて動かす時は `npx playwright install chromium` でブラウザを入れてください。`HEADED=1` を付けると画面を出して動かします
+  - `tests/e2e/`：ビルドした拡張機能を Playwright の Chromium に入れて動かすテスト。gofile.io への要求は作り物のページ（`tests/e2e/fake-gofile.mjs`）で返し、JD2 は 127.0.0.1 に立てた作り物（`tests/e2e/fake-jd2.mjs`。本物と同じく Origin 付きは断る）を使い、ほかの要求と名前解決は止めるので、外へは通信しません。初めて動かす時は `npx playwright install chromium` でブラウザを入れてください。`HEADED=1` を付けると画面を出して動かします
   - 履歴（`log`）と済み（`done`）の読み書きは background の 1 本の列（`withLog`）でだけ行い、書くのは `src/background/log.ts` と `done.ts` だけです。ポップアップと設定の画面からは storage.local に直接書かず、メッセージで background に頼みます（テストで見張っています）
 - lint と書式は [Biome](https://biomejs.dev/) で見ます（設定は `biome.json`。linkex-jd2 とそろえています）。指摘が誤りのときは、その行に `biome-ignore` と理由を書きます
 - GitHub に push すると、CI（`.github/workflows/ci.yml`）で lint と書式・型チェック・単体テスト（Node 24・26）・ビルド・manifest のチェック・E2E が走ります

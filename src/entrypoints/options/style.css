@@ -16,3 +16,4 @@ body { width: auto; padding: 32px 16px; background: var(--bg); font-size: 14px; 
 .result { font-size: var(--fs-m); margin-top: 0; }
 .result.warn { color: var(--warn); }
 .result.ok { color: var(--ok); }
+.text-input { cursor: text; font-family: var(--mono); max-width: 280px; margin-top: 4px; }

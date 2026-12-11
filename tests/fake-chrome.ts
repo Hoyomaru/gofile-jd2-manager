@@ -172,11 +172,27 @@ export function createFakeChrome() {
     },
     scripting: { executeScript: (...args: unknown[]) => state.executeScript(...args) },
     alarms: {
-      create() {},
-      async clear() {
-        return true;
+      // 今あるアラームの名前
+      names: new Set<string>(),
+      create(name: string) {
+        chrome.alarms.names.add(name);
+      },
+      async clear(name: string) {
+        return chrome.alarms.names.delete(name);
       },
       onAlarm: event(),
+    },
+    declarativeNetRequest: {
+      // 入れた session rule
+      sessionRules: [] as { id: number }[],
+      RuleActionType: { MODIFY_HEADERS: 'modifyHeaders' },
+      HeaderOperation: { REMOVE: 'remove' },
+      ResourceType: { XMLHTTPREQUEST: 'xmlhttprequest', OTHER: 'other' },
+      async updateSessionRules({ removeRuleIds = [], addRules = [] }: { removeRuleIds?: number[]; addRules?: { id: number }[] }) {
+        await tick();
+        const dnr = chrome.declarativeNetRequest;
+        dnr.sessionRules = [...dnr.sessionRules.filter((r) => !removeRuleIds.includes(r.id)), ...clone(addRules)];
+      },
     },
     contextMenus: {
       onClicked: event(),
@@ -199,6 +215,41 @@ export function createFakeChrome() {
 }
 
 export type FakeChrome = ReturnType<typeof createFakeChrome>;
+
+// JD2 のローカル API の作り物（globalThis.fetch に置く）。online が false なら、つながらない（fetch が失敗する）。
+// downloads・grabbed はダウンロード一覧・リンクグラバーの中身。calls は呼ばれたパス
+export function createFakeJd() {
+  const jd = {
+    online: false,
+    version: 48637,
+    downloads: [] as Record<string, unknown>[],
+    grabbed: [] as Record<string, unknown>[],
+    calls: [] as string[],
+    reset() {
+      jd.online = false;
+      jd.downloads = [];
+      jd.grabbed = [];
+      jd.calls = [];
+    },
+    async fetch(input: string | URL): Promise<Response> {
+      await tick();
+      const url = new URL(String(input));
+      jd.calls.push(url.pathname.slice(1));
+      if (!jd.online) throw new TypeError('Failed to fetch');
+      const data =
+        url.pathname === '/jd/version'
+          ? jd.version
+          : url.pathname === '/downloadsV2/queryLinks'
+            ? jd.downloads
+            : url.pathname === '/linkgrabberv2/queryLinks'
+              ? jd.grabbed
+              : undefined;
+      if (data === undefined) return new Response(JSON.stringify({ type: 'API_COMMAND_NOT_FOUND' }), { status: 404 });
+      return new Response(JSON.stringify({ data: clone(data) }));
+    },
+  };
+  return jd;
+}
 
 // runtime.onMessage にメッセージを送り、sendResponse で返った値を受け取る。
 // 応答しない（同期で return した）メッセージは undefined、timeout までに応答がなければ失敗にする

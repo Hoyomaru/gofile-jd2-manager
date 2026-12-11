@@ -11,10 +11,13 @@ export default defineConfig({
   manifest: {
     name: 'Gofile Tab Cleaner',
     description:
-      'Gofile の /d/<contentId> タブについて、不存在・重複・ダウンロード済み（gofile-jd2 で送ったもの）のタブを閉じます。Too many requests のタブは時間をおいて再読み込みし、URL の一覧は少しずつまとめて開きます。',
+      'Gofile の /d/<contentId> タブについて、不存在・重複・ダウンロード済み（gofile-jd2 で送り、JD2 で落とし終えたもの）のタブを閉じます。Too many requests のタブは時間をおいて再読み込みし、URL の一覧は少しずつまとめて開きます。',
     minimum_chrome_version: '102',
-    permissions: ['storage', 'scripting', 'alarms', 'contextMenus', 'activeTab'],
-    host_permissions: ['https://gofile.io/*', 'https://www.gofile.io/*'],
+    // declarativeNetRequestWithHostAccess：JD2 のローカル API へのリクエストから Origin を外す（JD2 が断るため）。
+    // host_permissions のある 127.0.0.1 / localhost にだけ効き、インストールの時に警告は出ない
+    permissions: ['storage', 'scripting', 'alarms', 'contextMenus', 'activeTab', 'declarativeNetRequestWithHostAccess'],
+    // http://127.0.0.1/*・http://localhost/*：JD2 のローカル API（落とし終えたかを見る）
+    host_permissions: ['https://gofile.io/*', 'https://www.gofile.io/*', 'http://127.0.0.1/*', 'http://localhost/*'],
     icons: {
       16: 'icons/icon16.png',
       32: 'icons/icon32.png',

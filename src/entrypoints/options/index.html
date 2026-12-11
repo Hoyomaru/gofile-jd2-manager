@@ -33,11 +33,24 @@
       </label>
     </section>
 
+    <section class="card" aria-labelledby="jdHead">
+      <h2 id="jdHead">JD2 で落とし終えるのを見届ける</h2>
+      <div class="row static import">
+        <span class="text">
+          <span class="title">JD2 のローカル API の接続先</span>
+          <span class="desc">gofile-jd2 で送ったコンテンツは、JD2 で全部落とし終えてから「済み」にします。JD2 の詳細設定で「Deprecated Api」をオンにしてください（ふつうは http://127.0.0.1:3128）。空にするか、JD2 につながらない時は、送れた時にすぐ済みにします。</span>
+          <input type="text" id="jdApiUrl" class="select text-input" spellcheck="false" placeholder="空なら見届けない" aria-label="JD2 のローカル API の接続先">
+          <span class="import-actions"><button type="button" id="jdCheck" class="btn ghost">つながるか確かめる</button></span>
+          <span class="result" id="jdResult" aria-live="polite"></span>
+        </span>
+      </div>
+    </section>
+
     <section class="card" aria-labelledby="doneHead">
       <h2 id="doneHead">ダウンロード済みの記録</h2>
       <div class="row static stack">
         <span class="text">
-          <span class="title">gofile-jd2 で JD2 へ送ったコンテンツ</span>
+          <span class="title">JD2 で落とし終えたコンテンツ（gofile-jd2 で送ったもの）</span>
           <span class="desc" id="doneDesc">–</span>
         </span>
         <div class="row-actions">

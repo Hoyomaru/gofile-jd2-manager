@@ -3,7 +3,8 @@
 //   log        履歴と済みの記録の読み書き
 //   close      タブを閉じて履歴に残す・不存在の報告
 //   dedupe     重複タブの整理
-//   done       ダウンロード済みの記録と、済みのタブを閉じる
+//   done       ダウンロード済みの記録（JD2 で落とし終えるのを見届ける）と、済みのタブを閉じる
+//   jd2        JD2 のローカル API を呼ぶ（origin-rule：JD2 へのリクエストの Origin を外す決まり）
 //   auto-clean 自動の整理（重複・済み）をまとめて動かす
 //   retry      Too many requests の再試行
 //   password   パスワード待ちの記録
@@ -18,7 +19,7 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { contentIdFromUrl } from '@/utils/gofile';
 import { enqueue } from '@/background/core';
 import { PRUNE_ALARM, pruneLog } from '@/background/log';
-import { forgetAllowed } from '@/background/done';
+import { forgetAllowed, JD_WATCH_ALARM, resumeWatch, watchPending } from '@/background/done';
 import { autoCleanSoon } from '@/background/auto-clean';
 import { forgetRetry } from '@/background/retry';
 import { setPassword } from '@/background/password';
@@ -49,14 +50,18 @@ function main(): void {
     ensureAlarm();
     enqueue(pruneLog);
     createMenu();
+    void resumeWatch();
   });
   browser.runtime.onStartup.addListener(() => {
     ensureAlarm();
     enqueue(pruneLog);
+    void resumeWatch();
   });
   browser.alarms.onAlarm.addListener((a) => {
     if (a.name === PRUNE_ALARM) enqueue(pruneLog);
     if (a.name === QUEUE_ALARM) void pumpQueue();
+    // JD2 待ち：JD2 で落とし終えたものを済みにする
+    if (a.name === JD_WATCH_ALARM) watchPending().catch((e: unknown) => console.warn(e));
   });
   browser.storage.onChanged.addListener((changes, area) => {
     if (area === 'sync' && changes.retentionDays) enqueue(pruneLog);

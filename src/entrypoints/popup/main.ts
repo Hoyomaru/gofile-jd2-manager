@@ -70,6 +70,7 @@ async function refreshStatus(): Promise<void> {
     passwordTabs.length > 1 ? `パスワード待ちの ${passwordTabs.length} タブへ順に移る` : 'パスワード待ちのタブへ移る';
   showProgress(st.scan);
   showQueue(st.queue);
+  $('jdPending').textContent = st.jdPending ? `JD2 で落とし終えるのを待っている ${st.jdPending} 件` : '';
 }
 
 // ---- 待ち行列 ----
@@ -290,7 +291,7 @@ async function init(): Promise<void> {
       refreshStatus();
     }
     if (changes.lastScan) showResult(changes.lastScan.newValue as ScanResult | undefined);
-    if (changes.openQueue) refreshStatus();
+    if (changes.openQueue || changes.jdPending) refreshStatus();
   });
 
   browser.runtime.onMessage.addListener((msg: { type?: string; scan?: Progress | null }) => {

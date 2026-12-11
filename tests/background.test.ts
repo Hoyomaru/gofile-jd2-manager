@@ -4,11 +4,14 @@ import { test, beforeEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createFakeChrome, sendMessage, type FakeTab } from './fake-chrome';
+import { createFakeChrome, createFakeJd, sendMessage, type FakeTab } from './fake-chrome';
 
 const chrome = createFakeChrome();
 // background は wxt/browser の browser を使う。読み込んだ時の globalThis.chrome を指すので、先に置く
 (globalThis as { chrome?: unknown }).chrome = chrome;
+// JD2 のローカル API も作り物にする（本物の fetch で手元の JD2 を呼ばないように）。既定はつながらない
+const jd = createFakeJd();
+globalThis.fetch = jd.fetch as typeof fetch;
 const root = path.join(import.meta.dirname, '..');
 const BACKGROUND_DIR = path.join(root, 'src/background');
 // background のソース（入り口と src/background/ の全モジュール）
@@ -52,6 +55,8 @@ beforeEach(async () => {
   for (const area of ['sync', 'local', 'session'] as const) chrome.storage[area].clear();
   chrome._state.tabs.length = 0;
   chrome._state.executeScript = async () => [{ result: false }];
+  chrome.alarms.names.clear();
+  jd.reset();
 });
 
 // ---- ダウンロード済み（done）の引き方 ----
@@ -422,4 +427,129 @@ test('待ち行列: 開いたばかりで URL がまだ見えないタブも上�
   assert.equal(chrome._state.tabs.length, 2);
   assert.equal(queueOf()?.items.length, 1);
   assert.equal((await sendMessage(chrome, { type: 'status' })).queue.waiting, true);
+});
+
+// ---- ダウンロード済み：JD2 で落とし終えるのを見届ける ----
+// gofile-jd2 から「送れた」（sent）が届いたら、JD2 につながれば JD2 待ち（storage.local の jdPending）にし、
+// 1 分ごとのアラームで JD2 の一覧を見て、落とし終えたら済み（done）にする。つながらなければ、すぐ済みにする
+
+const doneIds = () => Object.keys((chrome.storage.local.data.done as object | undefined) ?? {});
+const pendingOf = () => chrome.storage.local.data.jdPending as Record<string, { seenAt?: number }> | undefined;
+const jdLink = (uuid: number, id: string, finished: boolean) => ({
+  uuid,
+  url: `https://gofile.io/d/${id}`,
+  finished,
+  running: !finished,
+  bytesLoaded: finished ? 100 : 10,
+  bytesTotal: 100,
+  speed: 0,
+});
+const sent = (urls: string[], tabId = 5) => sendMessage(chrome, { type: 'sent', urls }, { tab: { id: tabId } });
+
+test('JD2 待ち: JD2 につながらなければ、送れた時にすぐ済みにする（#file= 付きは覚えない）', async () => {
+  chrome._state.tabs.push(gofileTab(5, 'Off111'));
+  await sent(['https://gofile.io/d/Off111', 'https://gofile.io/d/Part11#file=abc']);
+  await waitFor(() => doneIds().length === 1, 8000);
+  assert.deepEqual(doneIds(), ['Off111']);
+  assert.equal(pendingOf(), undefined);
+  assert.ok(!chrome.alarms.names.has('jdWatch'));
+  // 送ったタブは閉じない扱いにする
+  assert.ok((chrome.storage.session.data.allowDone as number[]).includes(5));
+});
+
+test('JD2 待ち: 接続先が空（見届けない）なら JD2 を呼ばずにすぐ済みにする', async () => {
+  chrome.storage.sync.data.jdApiUrl = '';
+  jd.online = true;
+  await sent(['https://gofile.io/d/NoJd11']);
+  await waitFor(() => doneIds().includes('NoJd11'));
+  assert.deepEqual(jd.calls, []);
+  assert.equal(pendingOf(), undefined);
+});
+
+test('JD2 待ち: つながれば待ちにし、JD2 で落とし終えたら済みにして見張りを止める', async () => {
+  jd.online = true;
+  jd.downloads = [jdLink(1, 'Wait11', false), jdLink(2, 'Wait11', true), jdLink(3, 'Other1', false)];
+  chrome._state.tabs.push(gofileTab(5, 'Wait11'));
+  await sent(['https://gofile.io/d/Wait11']);
+  // 送った直後にも 1 回見る（一覧で見えた時刻を覚える）
+  await waitFor(() => !!pendingOf()?.Wait11?.seenAt);
+  assert.deepEqual(doneIds(), []);
+  assert.ok(chrome.alarms.names.has('jdWatch'));
+  assert.equal((await sendMessage(chrome, { type: 'status' })).jdPending, 1);
+  // JD2 へのリクエストの Origin を外す決まりを、呼ぶ前に入れている
+  assert.deepEqual(
+    chrome.declarativeNetRequest.sessionRules.map((r) => r.id),
+    [1],
+  );
+
+  // まだ落としている途中：待ちのまま
+  chrome.alarms.onAlarm.emit({ name: 'jdWatch' });
+  await sleep(500);
+  assert.deepEqual(doneIds(), []);
+  assert.ok(pendingOf()?.Wait11);
+
+  // 落とし終えた
+  jd.downloads = [jdLink(1, 'Wait11', true), jdLink(2, 'Wait11', true), jdLink(3, 'Other1', false)];
+  chrome.alarms.onAlarm.emit({ name: 'jdWatch' });
+  await waitFor(() => doneIds().includes('Wait11') && !pendingOf() && !chrome.alarms.names.has('jdWatch'));
+});
+
+test('JD2 待ち: 見張りの途中で JD2 につながらなくなっても、待ちのまま変えない', async () => {
+  const entry = { sentAt: Date.now(), links: {} };
+  chrome.storage.local.data.jdPending = { Gap111: entry };
+  chrome.alarms.names.add('jdWatch');
+  chrome.alarms.onAlarm.emit({ name: 'jdWatch' });
+  await sleep(8000); // 呼び直しを待ち終える
+  assert.ok(jd.calls.includes('downloadsV2/queryLinks'));
+  assert.deepEqual(pendingOf(), { Gap111: entry });
+  assert.deepEqual(doneIds(), []);
+  assert.ok(chrome.alarms.names.has('jdWatch'));
+});
+
+test('JD2 待ち: 一覧に出てこないまま 10 分たったら、済みにせず待ちから外す', async () => {
+  jd.online = true;
+  chrome.storage.local.data.jdPending = { Lost11: { sentAt: Date.now() - 11 * 60_000, links: {} } };
+  chrome.alarms.names.add('jdWatch');
+  chrome.alarms.onAlarm.emit({ name: 'jdWatch' });
+  await waitFor(() => !pendingOf() && !chrome.alarms.names.has('jdWatch'));
+  assert.deepEqual(doneIds(), []);
+});
+
+test('JD2 待ち: 見届けない設定に変えたら、待っていたものは次の見張りで済みにする', async () => {
+  chrome.storage.sync.data.jdApiUrl = '';
+  chrome.storage.local.data.jdPending = { Turn11: { sentAt: Date.now(), links: {} } };
+  chrome.alarms.onAlarm.emit({ name: 'jdWatch' });
+  await waitFor(() => doneIds().includes('Turn11') && !pendingOf());
+});
+
+test('JD2 待ち: 済みの記録を消すと、JD2 待ちも消す', async () => {
+  chrome.storage.local.data.done = { Aaa111: 1 };
+  chrome.storage.local.data.jdPending = { Bbb222: { sentAt: Date.now(), links: {} } };
+  await sendMessage(chrome, { type: 'clearDone' });
+  assert.equal(chrome.storage.local.data.done, undefined);
+  assert.equal(pendingOf(), undefined);
+});
+
+test('JD2 待ち: ブラウザを起動した時、待ちが残っていれば見張りを続ける', async () => {
+  chrome.storage.local.data.jdPending = { Boot22: { sentAt: Date.now(), links: {} } };
+  chrome.runtime.onStartup.emit();
+  await waitFor(() => chrome.alarms.names.has('jdWatch'));
+});
+
+test('checkJd: 設定の画面から JD2 につながるか確かめる（拡張機能のページからだけ受け付ける）', async () => {
+  const fromOptions = { url: 'chrome-extension://test-extension-id/options.html' };
+  jd.online = true;
+  assert.deepEqual(await sendMessage(chrome, { type: 'checkJd', url: '127.0.0.1:3128' }, fromOptions), { version: jd.version });
+  assert.match(
+    (await sendMessage(chrome, { type: 'checkJd', url: 'http://192.168.0.2:3128' }, fromOptions)).error,
+    /127\.0\.0\.1/,
+  );
+  assert.equal(
+    await sendMessage(chrome, { type: 'checkJd', url: '127.0.0.1:3128' }, { url: 'https://gofile.io/d/Aaa111' }),
+    undefined,
+  );
+  jd.online = false;
+  const off = sendMessage(chrome, { type: 'checkJd', url: '127.0.0.1:3128' }, fromOptions, { timeout: 10_000 });
+  await sleep(4000);
+  assert.match((await off).error, /つながりません/);
 });
