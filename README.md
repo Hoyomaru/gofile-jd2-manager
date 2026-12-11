@@ -293,7 +293,7 @@ npm run check       # lint・型チェック・単体テスト・E2E をまと�
   - 履歴（`log`）と済み（`done`）の読み書きは background の 1 本の列（`withLog`）でだけ行い、書くのは `src/background/log.ts` と `done.ts` だけです。ポップアップと設定の画面からは storage.local に直接書かず、メッセージで background に頼みます（テストで見張っています）
 - lint と書式は [Biome](https://biomejs.dev/) で見ます（設定は `biome.json`。linkex-jd2 とそろえています）。指摘が誤りのときは、その行に `biome-ignore` と理由を書きます
 - GitHub に push すると、CI（`.github/workflows/ci.yml`）で lint と書式・型チェック・単体テスト（Node 24・26）・ビルド・manifest のチェック・E2E が走ります
-- リリース：`package.json` の version を上げてコミットし、同じ名前のタグ（例：`v0.8.0`）を付けて push すると、`.github/workflows/release.yml` が ZIP（`gofile-tab-cleaner-v<版>.zip`。中にはビルドした拡張機能のファイルだけが入ります）を作って「下書き」の Release に付けます。GitHub の画面で中身を確かめてから公開してください。手元で作るなら `npm run zip`（`.output/` にできます）
+- リリース：`package.json` の version を上げてコミットし、同じ名前のタグ（例：`v0.8.0`）を付けて push すると、`.github/workflows/release.yml` が ZIP（`gofile-tab-cleaner-v<版>.zip`。中にはビルドした拡張機能のファイルだけが入ります）を作って「下書き」の Release に付けます。ZIP が付いているのを確かめてから公開します（GitHub の画面か `gh release edit v<版> --draft=false`）。手元で作るなら `npm run zip`（`.output/` にできます）
 - アイコン（`src/public/icons/`）は PowerShell のスクリプトで作りました。作り直す時は、履歴から `git restore --source=v0.5.0 tools/make-icons.ps1` で元の場所に戻し、`pwsh tools/make-icons.ps1` を実行して、できた `icons/` を `src/public/icons/` に移してください（Windows）。終わったら `tools/` は消してかまいません
 - テストのうち JD2 へ送る分
   - `tests/send.test.ts`：background の送る・未送信・送り直し・履歴（Click'n'Load も `tests/fake-chrome.ts` の作り物の JD2 を使います）
