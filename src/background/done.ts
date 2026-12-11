@@ -1,4 +1,4 @@
-// ダウンロード済み（gofile-jd2 で JD2 へ送り、JD2 で落とし終えたコンテンツ）の記録と、済みのタブを閉じる処理。
+// ダウンロード済み（JD2 へ送り、JD2 で落とし終えたコンテンツ）の記録と、済みのタブを閉じる処理。
 // storage.local の done に { contentId: 済みにした時刻 } で覚える。期限なし、DONE_MAX を超えたら古いものから消す。
 // JD2 につながる時は、送ったものをいったん jdPending（JD2 待ち）に置き、JD2 で落とし終えたのを見届けてから done に移す。
 import { browser } from 'wxt/browser';
@@ -20,7 +20,7 @@ async function jdBase(): Promise<string | null> {
   return c.ok && c.url ? c.url : null;
 }
 
-// gofile-jd2 から「JD2 へ送れた」と届いた時。
+// JD2 へ送れた時（send.ts から）。
 // JD2 につながれば JD2 待ちにして見張りを始め、つながらなければ（見届けない設定でも）今すぐ済みにする。
 // #file= 付き（フォルダの一部のファイルだけ送った）は覚えない。フォルダ全体を済みにすると、
 // 残りのファイルを取りに戻れなくなるため。

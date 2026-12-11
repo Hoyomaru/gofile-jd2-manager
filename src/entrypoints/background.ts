@@ -13,6 +13,7 @@
 //   menu       右クリックメニュー
 //   scan       手動の一括整理
 //   status     ポップアップの状況とアイコンのバッジ
+//   send       JD2 へ送る（Click'n'Load）・未送信の送り直し・送信履歴（cnl：Click'n'Load を呼ぶ）
 //   messages   メッセージの受け口
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
@@ -27,6 +28,7 @@ import { createMenu, handleMenuClick } from '@/background/menu';
 import { QUEUE_ALARM, pumpQueue } from '@/background/queue';
 import { initBadge, updateBadgeSoon } from '@/background/status';
 import { onMessage } from '@/background/messages';
+import { autoResendTick, CNL_RESEND_ALARM, scheduleResend } from '@/background/send';
 
 // ビルドの時に WXT がこのファイルを読み込む（main の外のコードはビルド中にも動く）ので、
 // chrome API を呼ぶ処理とリスナーの登録はすべて main() の中で行う。src/background/ のモジュールも、
@@ -51,21 +53,27 @@ function main(): void {
     enqueue(pruneLog);
     createMenu();
     void resumeWatch();
+    void scheduleResend(true);
   });
   browser.runtime.onStartup.addListener(() => {
     ensureAlarm();
     enqueue(pruneLog);
     void resumeWatch();
+    void scheduleResend(true);
   });
   browser.alarms.onAlarm.addListener((a) => {
     if (a.name === PRUNE_ALARM) enqueue(pruneLog);
     if (a.name === QUEUE_ALARM) void pumpQueue();
     // JD2 待ち：JD2 で落とし終えたものを済みにする
     if (a.name === JD_WATCH_ALARM) watchPending().catch((e: unknown) => console.warn(e));
+    // 未送信の自動の送り直し：JD2 が起動していれば送り直す
+    if (a.name === CNL_RESEND_ALARM) autoResendTick().catch((e: unknown) => console.warn(e));
   });
   browser.storage.onChanged.addListener((changes, area) => {
     if (area === 'sync' && changes.retentionDays) enqueue(pruneLog);
     if (area === 'sync' && changes.openLimit) void pumpQueue();
+    // 自動の送り直しをオンにした・接続先を変えた時は、少しあとに 1 回確かめる
+    if (area === 'sync' && (changes.cnlAutoResend || changes.cnlUrl)) scheduleResend(true).catch(() => {});
   });
 
   browser.tabs.onCreated.addListener(updateBadgeSoon);

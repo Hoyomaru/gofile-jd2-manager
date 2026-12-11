@@ -1,0 +1,25 @@
+# Gofile の依存点の定期点検（scripts/check-gofile.mjs。gofile-jd2 から移したもの）。
+#   gofile.io の公開 JS・CSS を GET で読み、「JD2 へ送る」ツールバーが頼っている Gofile の部品がまだあるかを確かめる。
+#   GoFile の更新で壊れたら ✖ になってこの workflow が失敗し、GitHub の通知で分かる。
+#   gofile.io が落ちていると PR の CI まで失敗するので、通常の CI（ci.yml）には入れない。
+#   公開リポジトリの定期実行は、60 日間リポジトリに動きがないと GitHub が止める（Actions の画面から再開できる）。
+name: GoFile の依存点
+
+on:
+  schedule:
+    - cron: '17 0 * * 1' # 毎週月曜 00:17 UTC（日本時間 9:17）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+      - name: 点検
+        run: node scripts/check-gofile.mjs

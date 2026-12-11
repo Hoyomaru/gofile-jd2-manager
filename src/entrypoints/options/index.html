@@ -33,12 +33,65 @@
       </label>
     </section>
 
+    <section class="card" aria-labelledby="cnlHead">
+      <h2 id="cnlHead">JD2 へ送る</h2>
+      <div class="row static import">
+        <span class="text">
+          <span class="title">JD2 の Click'n'Load の接続先</span>
+          <span class="desc">Gofile のページのツールバー「JD2 へ送る」で使います。JD2 の初期値は http://127.0.0.1:9666 です（http:// は省いてもかまいません）。ほかの PC の JD2 のときは「つながるか確かめる」を押すと、その PC へ送る許可を聞きます。</span>
+          <input type="text" id="cnlUrl" class="select text-input" spellcheck="false" placeholder="http://127.0.0.1:9666" aria-label="JD2 の Click'n'Load の接続先">
+          <span class="import-actions"><button type="button" id="cnlCheck" class="btn ghost">つながるか確かめる</button></span>
+          <span class="result" id="cnlResult" aria-live="polite"></span>
+        </span>
+      </div>
+      <div class="row static import">
+        <span class="text">
+          <span class="title">保存先フォルダ</span>
+          <span class="desc">1 行に 1 つ。1 行目が既定です。空なら JD2 の既定の保存先。JD2 が動いている PC 上のフォルダを絶対パスで書きます。中には Gofile のフォルダ名ごとにフォルダを作ります。2 つ目からは「保存先などを選んで送る…」で選べます。</span>
+          <textarea id="cnlDirs" class="select text-input dirs" rows="3" spellcheck="false" placeholder="例: D:\Downloads\Gofile" aria-label="保存先フォルダ"></textarea>
+          <span class="result" id="cnlDirsResult" aria-live="polite"></span>
+        </span>
+      </div>
+      <label class="row">
+        <span class="text">
+          <span class="title">送ったらすぐダウンロードを始める</span>
+          <span class="desc">オフにすると、JD2 のリンクグラバーで止めます</span>
+        </span>
+        <!-- biome-ignore lint/a11y/useAriaPropsForRole: input type="checkbox" はチェックの状態をそのまま switch の状態として伝えるので、aria-checked は書かない -->
+        <input type="checkbox" class="switch" role="switch" id="cnlAutoStart">
+      </label>
+      <label class="row">
+        <span class="text">
+          <span class="title">送れたらタブを閉じる</span>
+          <span class="desc">「このフォルダ全体」「このファイル」で送ったとき</span>
+        </span>
+        <!-- biome-ignore lint/a11y/useAriaPropsForRole: input type="checkbox" はチェックの状態をそのまま switch の状態として伝えるので、aria-checked は書かない -->
+        <input type="checkbox" class="switch" role="switch" id="cnlCloseTab">
+      </label>
+      <label class="row">
+        <span class="text">
+          <span class="title">JD2 が起動したら未送信を自動で送り直す</span>
+          <span class="desc">JD2 につながらなかった送信を取っておき、30 秒ごとに JD2 を確かめます</span>
+        </span>
+        <!-- biome-ignore lint/a11y/useAriaPropsForRole: input type="checkbox" はチェックの状態をそのまま switch の状態として伝えるので、aria-checked は書かない -->
+        <input type="checkbox" class="switch" role="switch" id="cnlAutoResend">
+      </label>
+      <label class="row">
+        <span class="text">
+          <span class="title">前に送ったものを送るときは確かめる</span>
+          <span class="desc">送信履歴（90 日）に同じ URL・同じフォルダがあるとき</span>
+        </span>
+        <!-- biome-ignore lint/a11y/useAriaPropsForRole: input type="checkbox" はチェックの状態をそのまま switch の状態として伝えるので、aria-checked は書かない -->
+        <input type="checkbox" class="switch" role="switch" id="cnlWarnDup">
+      </label>
+    </section>
+
     <section class="card" aria-labelledby="jdHead">
       <h2 id="jdHead">JD2 で落とし終えるのを見届ける</h2>
       <div class="row static import">
         <span class="text">
           <span class="title">JD2 のローカル API の接続先</span>
-          <span class="desc">gofile-jd2 で送ったコンテンツは、JD2 で全部落とし終えてから「済み」にします。JD2 の詳細設定で「Deprecated Api」をオンにしてください（ふつうは http://127.0.0.1:3128）。空にするか、JD2 につながらない時は、送れた時にすぐ済みにします。</span>
+          <span class="desc">JD2 へ送ったコンテンツは、JD2 で全部落とし終えてから「済み」にします。JD2 の詳細設定で「Deprecated Api」をオンにしてください（ふつうは http://127.0.0.1:3128）。空にするか、JD2 につながらない時は、送れた時にすぐ済みにします。</span>
           <input type="text" id="jdApiUrl" class="select text-input" spellcheck="false" placeholder="空なら見届けない" aria-label="JD2 のローカル API の接続先">
           <span class="import-actions"><button type="button" id="jdCheck" class="btn ghost">つながるか確かめる</button></span>
           <span class="result" id="jdResult" aria-live="polite"></span>
@@ -50,7 +103,7 @@
       <h2 id="doneHead">ダウンロード済みの記録</h2>
       <div class="row static stack">
         <span class="text">
-          <span class="title">JD2 で落とし終えたコンテンツ（gofile-jd2 で送ったもの）</span>
+          <span class="title">JD2 で落とし終えたコンテンツ（JD2 へ送ったもの）</span>
           <span class="desc" id="doneDesc">–</span>
         </span>
         <div class="row-actions">

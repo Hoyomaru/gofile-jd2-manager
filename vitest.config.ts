@@ -9,7 +9,8 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   test: {
-    include: ['tests/*.test.ts'],
+    // .mjs は scripts/ の .mjs を確かめるもの（Gofile の依存点の点検）
+    include: ['tests/*.test.ts', 'tests/*.test.mjs'],
     environment: 'node',
   },
 });

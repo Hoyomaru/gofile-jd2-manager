@@ -56,40 +56,170 @@ test('パスワード待ち: 数えてバッジとポップアップのボタン
   await expect(popup.locator('#gotoPassword')).toBeHidden();
 });
 
-test('gofile-jd2 から「送った」と知らされたコンテンツは済みにし、また開いたら閉じる（JD2 を見届けない設定）', async ({
+// ---- JD2 へ送る（Gofile のページのツールバー）----
+// ツールバーの「JD2 へ送る」→ メニューの項目を選ぶ。メニュー・ポップアップ・トーストは作り物の Gofile の画面部品（fake-gofile.mjs）
+const sendFromToolbar = async (page, item) => {
+  await page.locator('#gtc-jd-bar').getByRole('button', { name: 'JD2 へ送る' }).click();
+  await page.locator('#fake-menu button', { hasText: item }).click();
+};
+const toast = (page, type) => page.locator(`.fake-toast[data-type="${type}"]`).last();
+const sentUrls = (jd2) => jd2.flashgot.map((b) => b.get('urls'));
+
+test('JD2 へ送る: 「このフォルダ全体」で送り、履歴に残して済みにし、また開いたら閉じる（JD2 を見届けない設定）', async ({
   context,
   sw,
 }) => {
-  // 見届けない（手元で動いている本物の JD2 を呼ばないように）
-  await storageSet(sw, 'sync', { jdApiUrl: '' });
-  const page = await openGofile(context, 'Sent1111');
-  await expect(page).toHaveTitle('Sent1111 folder · Gofile');
-  await page.evaluate(() =>
-    window.postMessage(
-      { source: 'gofile-jd2', type: 'sent', urls: [location.href, 'https://gofile.io/d/Part1111#file=abc'] },
-      location.origin,
-    ),
-  );
-  await expect.poll(async () => Object.keys((await storageGet(sw, 'local', 'done')).done ?? {})).toEqual(['Sent1111']);
-  // 送ったタブ自身は閉じない
-  await page.waitForTimeout(500);
-  expect(page.isClosed()).toBe(false);
+  const jd2 = await startFakeJd2();
+  try {
+    // 見届けない（手元で動いている本物の JD2 を呼ばないように）。送る先は作り物の JD2
+    await storageSet(sw, 'sync', { jdApiUrl: '', cnlUrl: jd2.url });
+    const page = await openGofile(context, 'FmSent11');
+    await sendFromToolbar(page, 'このフォルダ全体');
+    await expect(toast(page, 'success')).toHaveText('1 件の URL を JDownloader 2 へ送りました。自動でダウンロードを開始します');
+    expect(sentUrls(jd2)).toEqual(['https://gofile.io/d/FmSent11']);
+    expect(jd2.flashgot[0].get('autostart')).toBe('1');
+    expect(jd2.flashgot[0].get('source')).toBe('https://gofile.io/d/FmSent11');
+    await expect.poll(async () => Object.keys((await storageGet(sw, 'local', 'done')).done ?? {})).toEqual(['FmSent11']);
+    expect((await storageGet(sw, 'local', 'sendHistory')).sendHistory.map((e) => e.url)).toEqual([
+      'https://gofile.io/d/FmSent11',
+    ]);
+    // ツールバーに「送信済み」が出る。送ったタブ自身は閉じない
+    await expect(page.locator('#gtc-jd-sent')).toHaveText('送信済み（1 分以内）');
+    await page.waitForTimeout(500);
+    expect(page.isClosed()).toBe(false);
 
-  await page.close();
-  const again = await context.newPage();
-  const closed = again.waitForEvent('close');
-  await again.goto('https://gofile.io/d/Sent1111').catch(() => {});
-  await closed;
-  expect(await firstLog(sw)).toMatchObject({ contentId: 'Sent1111', reason: 'done' });
+    // 選択した項目：ファイルは #file=、フォルダは /d/<コード>。
+    // ファイルはフォルダ全体を送ったあとなので確かめる（「すべて送る」で 2 件とも送る）
+    await page.evaluate(() => window.__fm.state.selection.add('f1').add('s1'));
+    await sendFromToolbar(page, '選択した項目（2）');
+    const confirm = page.getByRole('dialog', { name: '前に送ったものが含まれています' });
+    await expect(confirm).toContainText('フォルダ全体を送っています（1 分以内）');
+    await confirm.getByRole('button', { name: 'すべて送る（2 件）' }).click();
+    await expect.poll(() => jd2.flashgot.length).toBe(2);
+    expect(sentUrls(jd2)[1]).toBe('https://gofile.io/d/FmSent11#file=f1\nhttps://gofile.io/d/Sub111');
+
+    await page.close();
+    const again = await context.newPage();
+    const closed = again.waitForEvent('close');
+    await again.goto('https://gofile.io/d/FmSent11').catch(() => {});
+    await closed;
+    expect(await firstLog(sw)).toMatchObject({ contentId: 'FmSent11', reason: 'done' });
+  } finally {
+    await jd2.close();
+  }
+});
+
+test('JD2 へ送る: 前に送ったものは確かめてから送り、ページで入れたパスワードも渡す', async ({ context, sw }) => {
+  const jd2 = await startFakeJd2();
+  try {
+    await storageSet(sw, 'sync', { jdApiUrl: '', cnlUrl: jd2.url });
+    const page = await openGofile(context, 'FmPass11');
+    await page.locator('#gtc-jd-bar').waitFor();
+    // Gofile のパスワード入力欄から送る（拡張機能はそれを横から読む）
+    await page.evaluate(() => {
+      const form = document.createElement('form');
+      form.dataset.fm = 'password';
+      form.setAttribute('onsubmit', 'return false');
+      form.innerHTML = '<input name="password" value="secret">';
+      document.body.append(form);
+      form.requestSubmit();
+    });
+    await sendFromToolbar(page, 'このフォルダ全体');
+    await expect(toast(page, 'success')).toContainText('パスワードも渡しています');
+    expect(jd2.flashgot[0].get('dpass')).toBe('secret');
+    await expect
+      .poll(async () => Object.keys((await storageGet(sw, 'local', 'pagePasswords')).pagePasswords ?? {}))
+      .toEqual(['FmPass11']);
+
+    // 2 回目は確かめる。「キャンセル」なら送らない
+    await sendFromToolbar(page, 'このフォルダ全体');
+    const confirm = page.getByRole('dialog', { name: '前に送ったものが含まれています' });
+    await expect(confirm).toContainText('送っています（1 分以内）');
+    await confirm.getByRole('button', { name: 'キャンセル' }).click();
+    await sendFromToolbar(page, 'このフォルダ全体');
+    await page
+      .getByRole('dialog', { name: '前に送ったものが含まれています' })
+      .getByRole('button', { name: 'もう一度送る' })
+      .click();
+    await expect.poll(() => jd2.flashgot.length).toBe(2);
+  } finally {
+    await jd2.close();
+  }
+});
+
+test('JD2 へ送る: つながらない時は未送信に取っておき、一覧の「送り直す」で送る', async ({ context, sw }) => {
+  // 9 番のポートには何もいない（つながらない）。自動の送り直しは切っておく（手で送り直す流れを見る）
+  await storageSet(sw, 'sync', { jdApiUrl: '', cnlUrl: 'http://127.0.0.1:9', cnlAutoResend: false });
+  const page = await openGofile(context, 'FmUnsent1');
+  await sendFromToolbar(page, 'このフォルダ全体');
+  await expect(toast(page, 'error')).toContainText('未送信として取っておきました');
+  await expect(page.locator('#gtc-jd-pending')).toHaveText('未送信 1');
+  expect((await storageGet(sw, 'local', 'done')).done).toBeUndefined();
+
+  const jd2 = await startFakeJd2();
+  try {
+    await storageSet(sw, 'sync', { cnlUrl: jd2.url });
+    await page.locator('#gtc-jd-pending').click();
+    const list = page.getByRole('dialog', { name: '未送信の URL（1 件）' });
+    await expect(list).toContainText('https://gofile.io/d/FmUnsent1');
+    await list.getByRole('button', { name: '送り直す' }).click();
+    await expect(toast(page, 'success')).toHaveText('未送信だった 1 件の URL を JDownloader 2 へ送りました');
+    expect(sentUrls(jd2)).toEqual(['https://gofile.io/d/FmUnsent1']);
+    await expect(page.locator('#gtc-jd-pending')).toBeHidden();
+    expect((await storageGet(sw, 'local', 'unsent')).unsent).toBeUndefined();
+  } finally {
+    await jd2.close();
+  }
+});
+
+test('JD2 へ送る: JD2 が起動したら未送信を自動で送り直し、ページに知らせる', async ({ context, sw }) => {
+  await storageSet(sw, 'sync', { jdApiUrl: '', cnlUrl: 'http://127.0.0.1:9' });
+  const page = await openGofile(context, 'FmAuto111');
+  await sendFromToolbar(page, 'このフォルダ全体');
+  await expect(page.locator('#gtc-jd-pending')).toHaveText('未送信 1');
+  const jd2 = await startFakeJd2();
+  try {
+    // 接続先を変えると、少しあとに 1 回確かめる（読み込んだだけの拡張機能では、アラームを 30 秒より短くできる）
+    await storageSet(sw, 'sync', { cnlUrl: jd2.url });
+    await expect(toast(page, 'success')).toHaveText(
+      'JDownloader 2 が起動したので、未送信だった 1 件の URL を JDownloader 2 へ送りました',
+      { timeout: 15_000 },
+    );
+    expect(sentUrls(jd2)).toEqual(['https://gofile.io/d/FmAuto111']);
+    await expect(page.locator('#gtc-jd-pending')).toBeHidden();
+  } finally {
+    await jd2.close();
+  }
+});
+
+test('JD2 へ送る: 右クリックメニューの「URL を指定して JD2 へ送る」で、貼った URL を送る', async ({ context, sw }) => {
+  const jd2 = await startFakeJd2();
+  try {
+    await storageSet(sw, 'sync', { jdApiUrl: '', cnlUrl: jd2.url });
+    const page = await openGofile(context, 'FmMenu111');
+    await page.locator('#gtc-jd-bar').waitFor();
+    await sw.evaluate(async () => {
+      const [tab] = (await chrome.tabs.query({})).filter((t) => /FmMenu111/.test(t.url));
+      await globalThis.handleMenuClick({ menuItemId: 'jd2:urls', frameId: 0 }, tab);
+    });
+    const form = page.getByRole('dialog', { name: 'URL を指定して JDownloader 2 へ送る' });
+    await form.locator('#gtc-urls').fill('「https://gofile.io/d/Aaa111」\nBbb222\nこれは URL ではない');
+    await form.getByRole('button', { name: '送る' }).click();
+    await expect.poll(() => sentUrls(jd2)).toEqual(['https://gofile.io/d/Aaa111\nhttps://gofile.io/d/Bbb222']);
+    await expect(toast(page, 'warning')).toHaveText('URL として読み取れなかった行 1 件は送っていません');
+    await expect(form).toBeHidden();
+  } finally {
+    await jd2.close();
+  }
 });
 
 test('JD2 につながる時は、JD2 で落とし終えてから済みにし、また開いたら閉じる', async ({ context, sw, extensionId }) => {
   const jd2 = await startFakeJd2();
   try {
-    await storageSet(sw, 'sync', { jdApiUrl: jd2.url });
+    await storageSet(sw, 'sync', { jdApiUrl: jd2.url, cnlUrl: jd2.url });
     const link = (uuid, finished) => ({
       uuid,
-      url: 'https://gofile.io/d/Jd2Wait1',
+      url: 'https://gofile.io/d/FmJdWait1',
       finished,
       running: !finished,
       bytesLoaded: finished ? 100 : 10,
@@ -97,11 +227,10 @@ test('JD2 につながる時は、JD2 で落とし終えてから済みにし、
       speed: 0,
     });
     jd2.downloads = [link(1, false), link(2, true)];
-    const page = await openGofile(context, 'Jd2Wait1');
-    await expect(page).toHaveTitle('Jd2Wait1 folder · Gofile');
-    await page.evaluate(() => window.postMessage({ source: 'gofile-jd2', type: 'sent', urls: [location.href] }, location.origin));
+    const page = await openGofile(context, 'FmJdWait1');
+    await sendFromToolbar(page, 'このフォルダ全体');
     // JD2 待ちになり、送った直後に一覧を見る（Origin を外せていないと JD2 に断られて、一覧で見えない）
-    await expect.poll(async () => (await storageGet(sw, 'local', 'jdPending')).jdPending?.Jd2Wait1?.seenAt).toBeTruthy();
+    await expect.poll(async () => (await storageGet(sw, 'local', 'jdPending')).jdPending?.FmJdWait1?.seenAt).toBeTruthy();
     expect(jd2.rejected).toBe(0);
     expect((await storageGet(sw, 'local', 'done')).done).toBeUndefined();
     const popup = await openPopup(context, extensionId);
@@ -111,15 +240,15 @@ test('JD2 につながる時は、JD2 で落とし終えてから済みにし、
     // 落とし終えた。見張りのアラーム（ふだんは 1 分ごと）をすぐ鳴らす（読み込んだだけの拡張機能では 1 分より短くできる）
     jd2.downloads = [link(1, true), link(2, true)];
     await sw.evaluate(() => chrome.alarms.create('jdWatch', { when: Date.now() }));
-    await expect.poll(async () => Object.keys((await storageGet(sw, 'local', 'done')).done ?? {})).toEqual(['Jd2Wait1']);
+    await expect.poll(async () => Object.keys((await storageGet(sw, 'local', 'done')).done ?? {})).toEqual(['FmJdWait1']);
     expect((await storageGet(sw, 'local', 'jdPending')).jdPending).toBeUndefined();
 
     await page.close();
     const again = await context.newPage();
     const closed = again.waitForEvent('close');
-    await again.goto('https://gofile.io/d/Jd2Wait1').catch(() => {});
+    await again.goto('https://gofile.io/d/FmJdWait1').catch(() => {});
     await closed;
-    expect(await firstLog(sw)).toMatchObject({ contentId: 'Jd2Wait1', reason: 'done' });
+    expect(await firstLog(sw)).toMatchObject({ contentId: 'FmJdWait1', reason: 'done' });
   } finally {
     await jd2.close();
   }

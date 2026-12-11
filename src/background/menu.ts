@@ -1,4 +1,4 @@
-// ---- 右クリックメニュー「Gofile のリンクをまとめて開く」----
+// ---- 右クリックメニュー「Gofile のリンクをまとめて開く」と、Gofile のページの「JD2 へ送る」----
 // リンクの上ならそのリンク 1 つ。それ以外は、選択範囲があればその中のリンクと文字、なければページ全体のリンクを拾う。
 // ページの中を読むのは右クリックした時だけ（activeTab）。読めないページ（chrome:// など）では選択した文字だけを使う。
 import { browser, type Browser } from 'wxt/browser';
@@ -22,6 +22,42 @@ export function createMenu(): void {
       },
       () => void browser.runtime.lastError,
     );
+    // Gofile のページだけに出す「JD2 へ送る」の入口。ページのツールバーが出ない時（Gofile の仕様が変わった時など）にも使える
+    browser.contextMenus.create(
+      { id: JD2_MENU, title: 'JD2 へ送る', contexts: ['page', 'selection', 'link'], documentUrlPatterns: GOFILE_PAGES },
+      () => void browser.runtime.lastError,
+    );
+    for (const [id, title] of JD2_ITEMS) {
+      browser.contextMenus.create(
+        { id, parentId: JD2_MENU, title, contexts: ['page', 'selection', 'link'], documentUrlPatterns: GOFILE_PAGES },
+        () => void browser.runtime.lastError,
+      );
+    }
+  });
+}
+
+const JD2_MENU = 'jd2';
+const GOFILE_PAGES = ['https://gofile.io/*', 'https://www.gofile.io/*'];
+// id は「jd2:」＋ページの中の画面に開かせるもの（src/utils/cnl.ts の PageCommand）。jd2:options だけは設定の画面を開く
+const JD2_ITEMS: [string, string][] = [
+  ['jd2:urls', 'URL を指定して JD2 へ送る…'],
+  ['jd2:unsent', '未送信の URL…'],
+  ['jd2:history', '送信履歴…'],
+  ['jd2:diagnose', '自己診断（Gofile の部品と JD2 への接続を確かめる）'],
+  ['jd2:options', '送る設定…'],
+];
+
+// 「JD2 へ送る」の項目を選んだ時。ページの中の画面（ブリッジ経由）に開かせる
+function handleJd2Menu(itemId: string, tab?: Tab): void {
+  const cmd = itemId.slice('jd2:'.length);
+  if (cmd === 'options') {
+    browser.runtime.openOptionsPage().catch(() => {});
+    return;
+  }
+  if (tab?.id == null) return;
+  browser.tabs.sendMessage(tab.id, { type: 'cnlMenu', cmd }, { frameId: 0 }).catch(() => {
+    // ブリッジがいない（拡張機能を入れる前から開いていたタブなど）
+    showToast(tab.id!, 'このタブでは使えません。ページを再読み込みしてから、もう一度選んでください');
   });
 }
 
@@ -49,6 +85,10 @@ function collectLinks(): string {
 }
 
 export async function handleMenuClick(info: Browser.contextMenus.OnClickData, tab?: Tab): Promise<OpenListResult | undefined> {
+  if (typeof info.menuItemId === 'string' && info.menuItemId.startsWith('jd2:')) {
+    handleJd2Menu(info.menuItemId, tab);
+    return undefined;
+  }
   if (info.menuItemId !== MENU_ID) return undefined;
   let text = info.linkUrl || '';
   if (!text && tab?.id != null) {

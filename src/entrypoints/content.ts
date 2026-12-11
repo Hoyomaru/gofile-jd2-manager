@@ -1,5 +1,5 @@
 // Gofile のページで動く。
-// - gofile-jd2 が JD2 へ送ったという知らせを受け取り、background に「ダウンロード済み」として記録してもらう（全ページ）
+// （JD2 へ送る画面は jd2-page.content.ts と jd2-bridge.content.ts。送れたものの「ダウンロード済み」は background が直接記録する）
 // - /d/<id> ページで「不存在」表示を検出し、background に知らせる
 // - 「Too many requests」ページなら、background が決めた時間だけ待って再読み込みする
 // - パスワードの入力待ちを background に知らせる
@@ -17,17 +17,6 @@ export default defineContentScript({
 
 function main(): void {
   const currentId = () => contentIdFromUrl(location.href);
-
-  // ---- gofile-jd2 からの「送った」知らせ ----
-  // 形: window.postMessage({ source: 'gofile-jd2', type: 'sent', urls: [...] }, location.origin)
-  // 同じページから出たものだけを受け取る（ほかのフレームやサイトからのものは無視）
-  window.addEventListener('message', (e: MessageEvent) => {
-    const d = e.data as { source?: unknown; type?: unknown; urls?: unknown } | null;
-    if (e.source !== window || e.origin !== location.origin) return;
-    if (d?.source !== 'gofile-jd2' || d.type !== 'sent' || !Array.isArray(d.urls)) return;
-    const urls = d.urls.filter((u): u is string => typeof u === 'string');
-    if (urls.length) browser.runtime.sendMessage({ type: 'sent', urls }).catch(() => {});
-  });
 
   // ---- Too many requests：時間をおいて再読み込み ----
   const id = currentId();
