@@ -1,4 +1,4 @@
-# CLAUDE.md — gofile-tab-cleaner
+# CLAUDE.md — gofile-jd2-manager
 
 GoFile のタブを整理する Chrome / Edge 拡張（TypeScript・WXT・MV3）。
 使い方・判定のしくみ・安全のための決まりは README.md、ファイルの置き場所とテストは README の「開発メモ」にある。触る前にそこを読む。

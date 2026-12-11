@@ -65,7 +65,7 @@ export const gofile = {
   recapture(): boolean {
     if (fm || recaptureTried || !gofile.hasFileManagerRoot()) return false;
     recaptureTried = true;
-    console.log('[Gofile Tab Cleaner]', 'FileManager を捕まえ損ねたので、Gofile に今のページを描き直させます');
+    console.log('[Gofile JD2 Manager]', 'FileManager を捕まえ損ねたので、Gofile に今のページを描き直させます');
     window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
     return true;
   },

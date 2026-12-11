@@ -9,7 +9,7 @@ export default defineConfig({
   // 自動 import は使わない（どこから来た関数かをファイルの中で見えるようにし、テストでもそのまま読み込めるように）
   imports: false,
   manifest: {
-    name: 'Gofile Tab Cleaner',
+    name: 'Gofile JD2 Manager',
     description:
       'Gofile のページから JDownloader 2 へ送り、不存在・重複・ダウンロード済み（JD2 で落とし終えたもの）のタブを閉じます。Too many requests のタブは時間をおいて再読み込みし、URL の一覧は少しずつまとめて開きます。',
     // 120：content script の world: 'MAIN'（111）と、30 秒ごとのアラーム（未送信の自動の送り直し）
@@ -29,7 +29,7 @@ export default defineConfig({
       128: 'icons/icon128.png',
     },
     action: {
-      default_title: 'Gofile Tab Cleaner',
+      default_title: 'Gofile JD2 Manager',
       default_icon: { 16: 'icons/icon16.png', 32: 'icons/icon32.png' },
     },
   },

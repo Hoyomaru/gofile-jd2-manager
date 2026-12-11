@@ -1,7 +1,7 @@
 // ---- メッセージ ----
 // content script・ポップアップ・設定の画面から届く形。type ごとに中身を確かめてから、各モジュールへ渡す
 import { browser, type Browser } from 'wxt/browser';
-import type { LogEntry } from '@/utils/tab-cleaner';
+import type { LogEntry } from '@/utils/settings';
 import { enqueue, errorText } from './core';
 import { clearRecords } from './log';
 import { handleNotFound } from './close';

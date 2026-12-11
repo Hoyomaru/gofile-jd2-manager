@@ -1,4 +1,4 @@
-# Gofile Tab Cleaner
+# Gofile JD2 Manager
 
 Gofile のページから JDownloader 2（JD2）へ送り、Gofile のコンテンツタブ（`https://gofile.io/d/<contentId>`）を整理する Chrome 拡張機能です。
 
@@ -14,19 +14,21 @@ Gofile のページから JDownloader 2（JD2）へ送り、Gofile のコンテ�
 > [!IMPORTANT]
 > 非公式のツールです。Gofile（WOJTEK SAS）とは関係ありません。
 
+> v0.11.0 までは「Gofile Tab Cleaner」（リポジトリ名 gofile-tab-cleaner）という名前でした。v0.12.0 で名前と内部の名前（済みの記録を書き出したファイルの形など）を変えています。v0.11.0 以前で書き出した済みの記録のファイルは読み込めません。
+
 ## 必要なもの
 
 - Chrome / Edge / Brave など Chromium 系のブラウザ（120 以降）
 - JD2 へ送るなら [JDownloader 2](https://jdownloader.org/)。Click'n'Load は初期設定で有効です
 
 > [!NOTE]
-> gofile-jd2（ユーザースクリプト）を使っていた場合は、この拡張機能（v0.11.0 以降）を入れたら Tampermonkey / Violentmonkey から gofile-jd2 を削除してください。両方が入っている間は、gofile-jd2 の最後の版（v0.13.0）がツールバーを出さずに、削除するよう知らせます。gofile-jd2 の送信履歴・未送信・設定は引き継がれません（設定は、この拡張機能の設定の画面で入れ直してください）。
+> gofile-jd2（ユーザースクリプト）を使っていた場合は、この拡張機能（v0.11.0 以降）を入れたら Tampermonkey / Violentmonkey から gofile-jd2 を削除してください。両方が入っている間は、gofile-jd2 の最後の版（v0.13.1）がツールバーを出さずに、削除するよう知らせます。gofile-jd2 の送信履歴・未送信・設定は引き継がれません（設定は、この拡張機能の設定の画面で入れ直してください）。
 
 ## インストール
 
 Chrome ウェブストアには公開していないので、手動で読み込みます。
 
-1. [Releases](https://github.com/Hoyomaru/gofile-tab-cleaner/releases/latest) から `gofile-tab-cleaner-v<バージョン>.zip` をダウンロードして展開する
+1. [Releases](https://github.com/Hoyomaru/gofile-jd2-manager/releases/latest) から `gofile-jd2-manager-v<バージョン>.zip` をダウンロードして展開する
 2. Chrome で `chrome://extensions` を開く
 3. 右上の「デベロッパー モード」をオンにする
 4. 「パッケージ化されていない拡張機能を読み込む」で、展開したフォルダ（`manifest.json` が入っているフォルダ）を選ぶ
@@ -280,7 +282,7 @@ npm run check       # lint・型チェック・単体テスト・E2E をまと�
   - `src/entrypoints/probe.ts`：手動整理の時にタブへ入れてページを判定する（ビルドすると `probe.js`）
   - `src/entrypoints/popup/`：ポップアップ（高さは 600px までに収める。E2E テストで見張っています）
   - `src/entrypoints/options/`：設定の画面（タブで開く。履歴の保存期間・JD2 へ送る設定・JD2 の接続先・済みの記録の書き出し・読み込み・消去）。色と部品はポップアップの `style.css` を使います
-  - `src/utils/gofile.ts`：Gofile の URL と画面の見分け方。`src/utils/tab-cleaner.ts`：設定の既定値・上限・storage の形。`src/utils/confirm-twice.ts`：2 回押して確定するボタン。`src/utils/jd2.ts`：JD2 で落とし終えたかの判定と、JD2 の接続先の確かめ（`tests/jd2.test.ts`）
+  - `src/utils/gofile.ts`：Gofile の URL と画面の見分け方。`src/utils/settings.ts`：設定の既定値・上限・storage の形。`src/utils/confirm-twice.ts`：2 回押して確定するボタン。`src/utils/jd2.ts`：JD2 で落とし終えたかの判定と、JD2 の接続先の確かめ（`tests/jd2.test.ts`）
   - `src/public/icons/`：アイコン（そのまま出力にコピーされる）
   - `manifest.json` は `wxt.config.ts` とそれぞれの entrypoint から作られます（version は `package.json` から取ります）
 - background で chrome API を呼ぶ処理とリスナーの登録は、すべて `main()` の中に書きます（WXT はビルドの時に entrypoint のファイルを読み込むので、外に書いた処理はビルド中にも動いてしまいます）。`src/background/` のモジュールも、読み込んだだけでは chrome API を呼ばないようにしてください
@@ -293,12 +295,12 @@ npm run check       # lint・型チェック・単体テスト・E2E をまと�
   - 履歴（`log`）と済み（`done`）の読み書きは background の 1 本の列（`withLog`）でだけ行い、書くのは `src/background/log.ts` と `done.ts` だけです。ポップアップと設定の画面からは storage.local に直接書かず、メッセージで background に頼みます（テストで見張っています）
 - lint と書式は [Biome](https://biomejs.dev/) で見ます（設定は `biome.json`。linkex-jd2 とそろえています）。指摘が誤りのときは、その行に `biome-ignore` と理由を書きます
 - GitHub に push すると、CI（`.github/workflows/ci.yml`）で lint と書式・型チェック・単体テスト（Node 24・26）・ビルド・manifest のチェック・E2E が走ります
-- リリース：`package.json` の version を上げてコミットし、同じ名前のタグ（例：`v0.8.0`）を付けて push すると、`.github/workflows/release.yml` が ZIP（`gofile-tab-cleaner-v<版>.zip`。中にはビルドした拡張機能のファイルだけが入ります）を作って「下書き」の Release に付けます。ZIP が付いているのを確かめてから公開します（GitHub の画面か `gh release edit v<版> --draft=false`）。手元で作るなら `npm run zip`（`.output/` にできます）
+- リリース：`package.json` の version を上げてコミットし、同じ名前のタグ（例：`v0.8.0`）を付けて push すると、`.github/workflows/release.yml` が ZIP（`gofile-jd2-manager-v<版>.zip`。中にはビルドした拡張機能のファイルだけが入ります）を作って「下書き」の Release に付けます。ZIP が付いているのを確かめてから公開します（GitHub の画面か `gh release edit v<版> --draft=false`）。手元で作るなら `npm run zip`（`.output/` にできます）
 - アイコン（`src/public/icons/`）は PowerShell のスクリプトで作りました。作り直す時は、履歴から `git restore --source=v0.5.0 tools/make-icons.ps1` で元の場所に戻し、`pwsh tools/make-icons.ps1` を実行して、できた `icons/` を `src/public/icons/` に移してください（Windows）。終わったら `tools/` は消してかまいません
 - テストのうち JD2 へ送る分
   - `tests/send.test.ts`：background の送る・未送信・送り直し・履歴（Click'n'Load も `tests/fake-chrome.ts` の作り物の JD2 を使います）
   - `tests/e2e/`：作り物の Gofile ページの `Fm…` のフォルダに FileManager と画面部品（`/js/ui/*.js`）の作り物があり、ツールバーから作り物の JD2（`fake-jd2.mjs`。Click'n'Load も受ける）へ送るまでを確かめます。見た目や Gofile 自身との組み合わせは、実際の Gofile のページで確かめてください（PR の「確かめたこと」に書く）
-- 古い gofile-jd2（ユーザースクリプト）は、ブリッジの印（`<html data-gofile-tab-cleaner-jd2="1">`）を見て、この拡張機能が入っている時はツールバーを出しません
+- 古い gofile-jd2（ユーザースクリプト）は、ブリッジの印（`<html data-gofile-jd2-manager="1">`）を見て、この拡張機能が入っている時はツールバーを出しません
 
 ### Gofile の依存点の点検
 
@@ -331,7 +333,7 @@ GitHub Actions の「GoFile の依存点」（`.github/workflows/gofile-check.ym
 - まず右クリックの「JD2 へ送る」→「自己診断」を開き、✖ の行から上の表の該当する行を探す。手元で `node scripts/check-gofile.mjs` を動かしてもよい（CSS のクラスとアイコンはこちらでしか確かめられない）
 - DevTools の Sources で `/js/ui/menu.js` などを開き、export の名前と引数を確かめる
 - Gofile のスクリプトで `loadSeq` を検索し、FileManager のコンストラクタと `state` の中身を確かめる
-- Console で `[Gofile Tab Cleaner → JD2]` の出力を見る
+- Console で `[Gofile JD2 Manager]` の出力を見る
 
 ## ライセンス
 

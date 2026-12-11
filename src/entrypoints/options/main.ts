@@ -2,7 +2,7 @@
 // ポップアップに入れると高さが 600px を超えるので、たまにしか使わないものをここに分けた。
 // 済みの記録の書き込みは background の 1 本の列で行う決まりなので、ここから storage.local には書かない
 import { browser } from 'wxt/browser';
-import { DEFAULTS, makeDoneExport, parseDoneExport, type DoneRecord, type Settings } from '@/utils/tab-cleaner';
+import { DEFAULTS, makeDoneExport, parseDoneExport, type DoneRecord, type Settings } from '@/utils/settings';
 import { confirmTwice } from '@/utils/confirm-twice';
 import { checkJdUrl } from '@/utils/jd2';
 import { cnlPermissionPattern, INVALID_CNL_URL, isLocalCnl, normalizeCnlUrl, parseDirs } from '@/utils/cnl';
@@ -128,7 +128,7 @@ button('exportDone').addEventListener('click', async () => {
   const blob = new Blob([JSON.stringify(makeDoneExport(await getDone()), null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `gofile-tab-cleaner-done-${new Date().toLocaleDateString('sv-SE').replaceAll('-', '')}.json`;
+  a.download = `gofile-jd2-manager-done-${new Date().toLocaleDateString('sv-SE').replaceAll('-', '')}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 });

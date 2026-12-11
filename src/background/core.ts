@@ -1,7 +1,7 @@
 // background のどこでも使う小物：設定の読み込み、タブの URL、待ち時間、処理の列。
 // どのモジュールも、読み込んだだけでは chrome API を呼ばない（呼ぶのは関数が呼ばれた時だけ）。
 import { browser, type Browser } from 'wxt/browser';
-import { DEFAULTS, type Settings } from '@/utils/tab-cleaner';
+import { DEFAULTS, type Settings } from '@/utils/settings';
 
 export type Tab = Browser.tabs.Tab;
 export type TabId = number;

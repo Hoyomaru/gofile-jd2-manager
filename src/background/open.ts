@@ -3,7 +3,7 @@
 // 履歴の ↻（1 件・そのタブへ移る）だけは、待ち行列を通さずにすぐ開く。
 import { browser } from 'wxt/browser';
 import { contentIdFromUrl, parseGofileList } from '@/utils/gofile';
-import { isDone, type DoneRecord, type LogEntry, type OpenListResult } from '@/utils/tab-cleaner';
+import { isDone, type DoneRecord, type LogEntry, type OpenListResult } from '@/utils/settings';
 import { tabUrl, type Tab } from './core';
 import { removeFromLog } from './log';
 import { allowDone } from './done';

@@ -2,7 +2,7 @@
 // 重複と済みを閉じたあと、Gofile タブを 1 つずつ確かめて、不存在のタブを閉じる。
 import { browser } from 'wxt/browser';
 import { contentIdFromUrl, isLoadingTitle, isNotFoundTitle, type ProbeResult } from '@/utils/gofile';
-import type { CloseReason, Progress, ScanResult } from '@/utils/tab-cleaner';
+import type { CloseReason, Progress, ScanResult } from '@/utils/settings';
 import { enqueue, errorText, sleep, type Tab, type TabId } from './core';
 import { closeTab, closedReason, trackClosures } from './close';
 import { dedupe } from './dedupe';

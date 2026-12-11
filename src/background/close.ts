@@ -1,7 +1,7 @@
 // タブを閉じて履歴に残す。不存在の報告を受けて閉じるのもここ。
 import { browser } from 'wxt/browser';
 import { contentIdFromUrl } from '@/utils/gofile';
-import type { CloseReason } from '@/utils/tab-cleaner';
+import type { CloseReason } from '@/utils/settings';
 import { getSettings, tabUrl, type Tab, type TabId } from './core';
 import { addLog } from './log';
 

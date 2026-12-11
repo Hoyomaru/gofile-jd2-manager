@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const ORIGIN = 'https://gofile.io';
-const UA = 'Mozilla/5.0 (compatible; gofile-tab-cleaner-check)';
+const UA = 'Mozilla/5.0 (compatible; gofile-jd2-manager-check)';
 const MAX_MODULES = 400;
 
 // ---------------------------------------------------------------------------

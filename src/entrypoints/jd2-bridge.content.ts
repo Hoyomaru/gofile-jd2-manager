@@ -7,7 +7,7 @@
 import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { BRIDGE_HELLO, BRIDGE_MARK, PAGE_REQUESTS, type PageState, validHistory, validPasswords, validUnsent } from '@/utils/cnl';
-import { DEFAULTS, type Settings } from '@/utils/tab-cleaner';
+import { DEFAULTS, type Settings } from '@/utils/settings';
 
 export default defineContentScript({
   matches: ['https://gofile.io/*', 'https://www.gofile.io/*'],

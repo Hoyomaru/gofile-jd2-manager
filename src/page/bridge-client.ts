@@ -2,7 +2,7 @@
 // MessageChannel の口を document_start で渡し、以後のやりとりはその口だけで行う（ページのスクリプトからは見えない）。
 // ページのスクリプトがあとから MessagePort などを書き換えても届く中身を読まれないよう、使う関数は最初に取っておく。
 import { BRIDGE_HELLO, type Notice, type PageCommand, type PageRequest, type PageState } from '@/utils/cnl';
-import { DEFAULTS } from '@/utils/tab-cleaner';
+import { DEFAULTS } from '@/utils/settings';
 
 const apply = Reflect.apply;
 const portPost = MessagePort.prototype.postMessage;
