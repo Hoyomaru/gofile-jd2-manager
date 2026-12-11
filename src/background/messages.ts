@@ -5,7 +5,7 @@ import type { LogEntry } from '@/utils/tab-cleaner';
 import { enqueue, errorText } from './core';
 import { clearRecords } from './log';
 import { handleNotFound } from './close';
-import { importDone, markDone } from './done';
+import { checkJd, importDone, markDone } from './done';
 import { forgetRetry, handleTooMany, retryGaveUp } from './retry';
 import { setPassword } from './password';
 import { openList, startReopen } from './open';
@@ -36,8 +36,13 @@ export function onMessage(msg: Message, sender: Sender, sendResponse: Respond): 
     markDone(
       msg.urls.filter((u): u is string => typeof u === 'string'),
       tabId,
-    );
+    ).catch((e: unknown) => console.warn(e));
     return;
+  }
+  // JD2 につながるか確かめる（拡張機能の中の設定の画面から）
+  if (msg?.type === 'checkJd' && sender.url?.startsWith(browser.runtime.getURL('/'))) {
+    reply(checkJd(String(msg.url ?? '')), sendResponse);
+    return true;
   }
   // 履歴と済みの記録を消す（ポップアップのボタン）
   if (msg?.type === 'clearLog' || msg?.type === 'clearDone') {

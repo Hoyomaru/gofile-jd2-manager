@@ -1,6 +1,7 @@
 // 拡張機能を本物の Chromium に入れて、作り物の Gofile ページで動きを確かめる。
 // 実行: npm run e2e（読み込むフォルダは EXT_DIR で変えられる）
 import { test, expect, allTabs, gofileTabUrls, storageGet, storageSet, badgeText, openPopup, openGofile } from './fixtures.mjs';
+import { startFakeJd2 } from './fake-jd2.mjs';
 
 const logOf = async (sw) => (await storageGet(sw, 'local', 'log')).log ?? [];
 // タブを閉じてから履歴に書くまでに少し間があるので、最初の 1 件が出るまで待つ
@@ -55,7 +56,12 @@ test('パスワード待ち: 数えてバッジとポップアップのボタン
   await expect(popup.locator('#gotoPassword')).toBeHidden();
 });
 
-test('gofile-jd2 から「送った」と知らされたコンテンツは済みにし、また開いたら閉じる', async ({ context, sw }) => {
+test('gofile-jd2 から「送った」と知らされたコンテンツは済みにし、また開いたら閉じる（JD2 を見届けない設定）', async ({
+  context,
+  sw,
+}) => {
+  // 見届けない（手元で動いている本物の JD2 を呼ばないように）
+  await storageSet(sw, 'sync', { jdApiUrl: '' });
   const page = await openGofile(context, 'Sent1111');
   await expect(page).toHaveTitle('Sent1111 folder · Gofile');
   await page.evaluate(() =>
@@ -75,6 +81,48 @@ test('gofile-jd2 から「送った」と知らされたコンテンツは済み
   await again.goto('https://gofile.io/d/Sent1111').catch(() => {});
   await closed;
   expect(await firstLog(sw)).toMatchObject({ contentId: 'Sent1111', reason: 'done' });
+});
+
+test('JD2 につながる時は、JD2 で落とし終えてから済みにし、また開いたら閉じる', async ({ context, sw, extensionId }) => {
+  const jd2 = await startFakeJd2();
+  try {
+    await storageSet(sw, 'sync', { jdApiUrl: jd2.url });
+    const link = (uuid, finished) => ({
+      uuid,
+      url: 'https://gofile.io/d/Jd2Wait1',
+      finished,
+      running: !finished,
+      bytesLoaded: finished ? 100 : 10,
+      bytesTotal: 100,
+      speed: 0,
+    });
+    jd2.downloads = [link(1, false), link(2, true)];
+    const page = await openGofile(context, 'Jd2Wait1');
+    await expect(page).toHaveTitle('Jd2Wait1 folder · Gofile');
+    await page.evaluate(() => window.postMessage({ source: 'gofile-jd2', type: 'sent', urls: [location.href] }, location.origin));
+    // JD2 待ちになり、送った直後に一覧を見る（Origin を外せていないと JD2 に断られて、一覧で見えない）
+    await expect.poll(async () => (await storageGet(sw, 'local', 'jdPending')).jdPending?.Jd2Wait1?.seenAt).toBeTruthy();
+    expect(jd2.rejected).toBe(0);
+    expect((await storageGet(sw, 'local', 'done')).done).toBeUndefined();
+    const popup = await openPopup(context, extensionId);
+    await expect(popup.locator('#jdPending')).toHaveText('JD2 で落とし終えるのを待っている 1 件');
+    await popup.close();
+
+    // 落とし終えた。見張りのアラーム（ふだんは 1 分ごと）をすぐ鳴らす（読み込んだだけの拡張機能では 1 分より短くできる）
+    jd2.downloads = [link(1, true), link(2, true)];
+    await sw.evaluate(() => chrome.alarms.create('jdWatch', { when: Date.now() }));
+    await expect.poll(async () => Object.keys((await storageGet(sw, 'local', 'done')).done ?? {})).toEqual(['Jd2Wait1']);
+    expect((await storageGet(sw, 'local', 'jdPending')).jdPending).toBeUndefined();
+
+    await page.close();
+    const again = await context.newPage();
+    const closed = again.waitForEvent('close');
+    await again.goto('https://gofile.io/d/Jd2Wait1').catch(() => {});
+    await closed;
+    expect(await firstLog(sw)).toMatchObject({ contentId: 'Jd2Wait1', reason: 'done' });
+  } finally {
+    await jd2.close();
+  }
 });
 
 test('ポップアップ: 貼った URL を数え、開いているものを飛ばして残りを開く', async ({ context, sw, extensionId }) => {

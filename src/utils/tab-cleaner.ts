@@ -5,8 +5,11 @@ export interface Settings {
   autoNotFound: boolean;
   autoDedupe: boolean;
   autoRetry: boolean;
-  // gofile-jd2 で JD2 へ送った（ダウンロード済みの）コンテンツのタブを閉じる
+  // gofile-jd2 で JD2 へ送り、JD2 で落とし終えた（ダウンロード済みの）コンテンツのタブを閉じる
   autoDone: boolean;
+  // JD2 のローカル API（Deprecated Api）の接続先。落とし終えたのを見届けるのに使う。
+  // 空 = 見届けない（送れた時にすぐ済みにする）。JD2 につながらない時も、送れた時にすぐ済みにする
+  jdApiUrl: string;
   // 「最近閉じたタブ」を残す日数。0 = 期限なし（件数上限のみ）
   retentionDays: number;
   // 待ち行列から開く時、開いている Gofile のタブ（/d/ のタブ、全ウィンドウ）をこの数より増やさない。0 = 上限なし
@@ -18,6 +21,7 @@ export const DEFAULTS: Settings = {
   autoDedupe: true,
   autoRetry: true,
   autoDone: true,
+  jdApiUrl: 'http://127.0.0.1:3128',
   retentionDays: 7,
   openLimit: 0,
 };
@@ -65,6 +69,8 @@ export interface Status {
   passwordTabs: number[];
   scan: Progress | null;
   queue: QueueStatus;
+  // JD2 で落とし終えるのを待っているコンテンツの数
+  jdPending: number;
 }
 
 // ---- 待ち行列（URL をまとめて開く・右クリック・履歴の「すべて開く」）----

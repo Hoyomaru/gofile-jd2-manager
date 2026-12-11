@@ -8,6 +8,7 @@ import { getRetryMap } from './retry';
 import { getPasswordMap } from './password';
 import { getQueueStatus } from './queue';
 import { getScanState } from './scan';
+import { getPending } from './log';
 
 // タブの状況。バッジはタブが変わるたびに数えるので、済みの記録（最大 2 万件）は読まない
 // （済みの件数は設定の画面が storage から直接数える）
@@ -35,6 +36,7 @@ export async function getStatus(): Promise<Status> {
     passwordTabs,
     scan: getScanState(),
     queue: await getQueueStatus(allTabs),
+    jdPending: Object.keys(await getPending()).length,
   };
 }
 

@@ -1,9 +1,10 @@
-// 設定の画面（タブで開く）。履歴の保存期間と、ダウンロード済みの記録の書き出し・読み込み・消去。
+// 設定の画面（タブで開く）。履歴の保存期間、JD2 の接続先、ダウンロード済みの記録の書き出し・読み込み・消去。
 // ポップアップに入れると高さが 600px を超えるので、たまにしか使わないものをここに分けた。
 // 済みの記録の書き込みは background の 1 本の列で行う決まりなので、ここから storage.local には書かない
 import { browser } from 'wxt/browser';
 import { DEFAULTS, makeDoneExport, parseDoneExport, type DoneRecord, type Settings } from '@/utils/tab-cleaner';
 import { confirmTwice } from '@/utils/confirm-twice';
+import { checkJdUrl } from '@/utils/jd2';
 
 // id の要素を取る。HTML にない id を書いたら、すぐ気づけるよう例外にする
 function $<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -25,6 +26,35 @@ const retention = $<HTMLSelectElement>('retentionDays');
 retention.addEventListener('change', () => {
   // 期限切れの削除は background が行う（保存期間の変化を見ている）
   browser.storage.sync.set({ retentionDays: Number(retention.value) }).catch(() => {});
+});
+
+// ---- JD2 で落とし終えるのを見届ける ----
+// 欄を離れた時（change）に確かめて保存する。形が違う時は保存しない
+const jdApiUrl = $<HTMLInputElement>('jdApiUrl');
+const jdResult = $('jdResult');
+jdApiUrl.addEventListener('change', () => {
+  const c = checkJdUrl(jdApiUrl.value);
+  if (!c.ok) {
+    say(jdResult, `保存していません：${c.error}`, 'warn');
+    return;
+  }
+  jdApiUrl.value = c.url;
+  say(jdResult, c.url ? '' : '見届けません（送れた時にすぐ済みにします）');
+  browser.storage.sync.set({ jdApiUrl: c.url }).catch(() => {});
+});
+
+type CheckJdReply = { version: number } | { error: string };
+button('jdCheck').addEventListener('click', async () => {
+  const btn = button('jdCheck');
+  btn.disabled = true;
+  say(jdResult, '確かめています…');
+  const r = (await browser.runtime
+    .sendMessage({ type: 'checkJd', url: jdApiUrl.value })
+    .catch(() => null)) as CheckJdReply | null;
+  btn.disabled = false;
+  if (!r) say(jdResult, '確かめられませんでした（応答がありません）。拡張機能を再読み込みしてください。', 'warn');
+  else if ('error' in r) say(jdResult, r.error, 'warn');
+  else say(jdResult, `つながりました（JD2 の版 ${r.version}）`, 'ok');
 });
 
 // ---- ダウンロード済みの記録 ----
@@ -111,10 +141,13 @@ browser.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.done) showDoneCount();
   if (area === 'sync' && changes.retentionDays)
     retention.value = String(changes.retentionDays.newValue ?? DEFAULTS.retentionDays);
+  if (area === 'sync' && changes.jdApiUrl && document.activeElement !== jdApiUrl)
+    jdApiUrl.value = String(changes.jdApiUrl.newValue ?? DEFAULTS.jdApiUrl);
 });
 
 (async () => {
   const s = (await browser.storage.sync.get(DEFAULTS)) as Settings;
   retention.value = String(s.retentionDays);
+  jdApiUrl.value = s.jdApiUrl;
   await showDoneCount();
 })();
