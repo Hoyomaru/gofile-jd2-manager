@@ -34,7 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          zip=".output/gofile-tab-cleaner-${TAG}.zip"
+          zip=".output/gofile-jd2-manager-${TAG}.zip"
           test -f "$zip" || { echo "::error::$zip がありません"; exit 1; }
           draft=$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || echo none)
           case "$draft" in
