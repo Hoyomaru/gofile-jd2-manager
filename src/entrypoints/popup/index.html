@@ -31,7 +31,7 @@
       <div class="progress-text" id="progressText" aria-live="polite"></div>
     </div>
     <div id="result" class="result" aria-live="polite"></div>
-    <div id="jdPending" class="result" title="gofile-jd2 で送ったコンテンツは、JD2 で落とし終えてから「済み」にします"></div>
+    <div id="jdPending" class="result" title="JD2 へ送ったコンテンツは、JD2 で落とし終えてから「済み」にします"></div>
     <button type="button" id="retryGaveUp" class="btn wide retry-again" hidden></button>
     <button type="button" id="gotoPassword" class="btn wide retry-again" hidden></button>
     <!-- biome-ignore lint/a11y/useSemanticElements: fieldset にすると枠と余白が付いて見た目が変わるので、div と role="group" のままにする -->
@@ -78,7 +78,7 @@
       <label class="row">
         <span class="text">
           <span class="title">ダウンロード済みのタブを閉じる</span>
-          <span class="desc">gofile-jd2 で JD2 へ送ったコンテンツを、また開いたら閉じます</span>
+          <span class="desc">JD2 へ送ったコンテンツを、また開いたら閉じます</span>
         </span>
         <!-- biome-ignore lint/a11y/useAriaPropsForRole: input type="checkbox" はチェックの状態をそのまま switch の状態として伝えるので、aria-checked は書かない -->
         <input type="checkbox" class="switch" role="switch" id="autoDone">

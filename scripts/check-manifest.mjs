@@ -36,5 +36,13 @@ if (!same(m.permissions, ['storage', 'scripting', 'alarms', 'contextMenus', 'act
   fail(`permissions が変わっています: ${m.permissions}`);
 if (!same(m.host_permissions, ['https://gofile.io/*', 'https://www.gofile.io/*', 'http://127.0.0.1/*', 'http://localhost/*']))
   fail(`host_permissions が変わっています: ${m.host_permissions}`);
+// ほかの PC の JD2 へ送る時だけ、設定の画面でその PC の分を頼む
+if (!same(m.optional_host_permissions, ['http://*/*', 'https://*/*']))
+  fail(`optional_host_permissions が変わっています: ${m.optional_host_permissions}`);
+// JD2 へ送る画面（MAIN world）とブリッジ（ISOLATED world）。どちらも document_start で、ブリッジが先
+const scripts = (m.content_scripts || []).map((c) => `${c.js?.[0]}:${c.run_at}:${c.world ?? 'ISOLATED'}`);
+const bridge = scripts.indexOf('content-scripts/jd2-bridge.js:document_start:ISOLATED');
+const page = scripts.indexOf('content-scripts/jd2-page.js:document_start:MAIN');
+if (bridge < 0 || page < 0 || bridge > page) fail(`JD2 へ送る content script の形が違います: ${scripts.join(', ')}`);
 
 console.log(`manifest.json ok: v${m.version}（ファイル ${files.length} 個）`);

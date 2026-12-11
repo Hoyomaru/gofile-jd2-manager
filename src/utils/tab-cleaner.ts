@@ -1,11 +1,14 @@
 // background とポップアップで共通の設定と決まりごと（Gofile とは関係ない部分）。
 // 既定値や回数を変える時はここだけを直す。storage のキーと形もここにまとめる。
 
-export interface Settings {
+import { type CnlSettings, DEFAULT_CNL_URL } from './cnl';
+
+// 送る時の設定（cnl*）は src/utils/cnl.ts の CnlSettings
+export interface Settings extends CnlSettings {
   autoNotFound: boolean;
   autoDedupe: boolean;
   autoRetry: boolean;
-  // gofile-jd2 で JD2 へ送り、JD2 で落とし終えた（ダウンロード済みの）コンテンツのタブを閉じる
+  // JD2 へ送り、JD2 で落とし終えた（ダウンロード済みの）コンテンツのタブを閉じる
   autoDone: boolean;
   // JD2 のローカル API（Deprecated Api）の接続先。落とし終えたのを見届けるのに使う。
   // 空 = 見届けない（送れた時にすぐ済みにする）。JD2 につながらない時も、送れた時にすぐ済みにする
@@ -24,6 +27,13 @@ export const DEFAULTS: Settings = {
   jdApiUrl: 'http://127.0.0.1:3128',
   retentionDays: 7,
   openLimit: 0,
+  // JD2 へ送る（Click'n'Load）
+  cnlUrl: DEFAULT_CNL_URL,
+  cnlAutoStart: true,
+  cnlCloseTab: false,
+  cnlDirs: [],
+  cnlAutoResend: true,
+  cnlWarnDup: true,
 };
 // ポップアップで選べる上限（0 = 上限なし）
 export const OPEN_LIMITS = [0, 5, 10, 20] as const;

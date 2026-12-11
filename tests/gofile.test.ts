@@ -202,6 +202,12 @@ test('tabCleaner: 既定値と上限', () => {
     jdApiUrl: 'http://127.0.0.1:3128',
     retentionDays: 7,
     openLimit: 0,
+    cnlUrl: 'http://127.0.0.1:9666',
+    cnlAutoStart: true,
+    cnlCloseTab: false,
+    cnlDirs: [],
+    cnlAutoResend: true,
+    cnlWarnDup: true,
   });
   assert.ok(tabCleaner.DONE_MAX > 0);
   assert.ok(tabCleaner.RETRY_MAX > 0);

@@ -88,6 +88,14 @@ export function createFakeChrome() {
     nextTabId: 100,
     // scripting.executeScript の結果を差し替える（既定は「新しく開いたタブ」＝ false）
     executeScript: async (..._args: unknown[]): Promise<{ result: unknown }[]> => [{ result: false }],
+    // tabs.sendMessage で送ったもの（自動の送り直しの知らせなど）と、その応答の差し替え（既定は受け取る相手がいない）
+    tabMessages: [] as { tabId: number; msg: any }[],
+    tabMessage: async (_id: number, _msg: unknown): Promise<unknown> => {
+      throw new Error('Could not establish connection. Receiving end does not exist.');
+    },
+    // permissions.request・contains で許可されている origin の形
+    grantedOrigins: new Set<string>(),
+    optionsOpened: 0,
   };
   const findTab = (id: number) => state.tabs.find((t) => t.id === id);
 
@@ -137,6 +145,12 @@ export function createFakeChrome() {
     async reload() {
       await tick();
     },
+    // タブ（の content script）へのメッセージ。届いたものを残し、state.tabMessage の結果を返す
+    async sendMessage(id: number, msg: unknown) {
+      await tick();
+      state.tabMessages.push({ tabId: id, msg: clone(msg) });
+      return state.tabMessage(id, msg);
+    },
     async discard() {
       await tick();
     },
@@ -160,6 +174,16 @@ export function createFakeChrome() {
       async sendMessage(): Promise<never> {
         throw new Error('Receiving end does not exist.');
       },
+      async openOptionsPage() {
+        await tick();
+        state.optionsOpened++;
+      },
+    },
+    permissions: {
+      async contains({ origins = [] }: { origins?: string[] }) {
+        await tick();
+        return origins.every((o) => state.grantedOrigins.has(o));
+      },
     },
     tabs,
     windows: {
@@ -176,6 +200,9 @@ export function createFakeChrome() {
       names: new Set<string>(),
       create(name: string) {
         chrome.alarms.names.add(name);
+      },
+      async get(name: string) {
+        return chrome.alarms.names.has(name) ? { name } : undefined;
       },
       async clear(name: string) {
         return chrome.alarms.names.delete(name);
@@ -216,7 +243,7 @@ export function createFakeChrome() {
 
 export type FakeChrome = ReturnType<typeof createFakeChrome>;
 
-// JD2 のローカル API の作り物（globalThis.fetch に置く）。online が false なら、つながらない（fetch が失敗する）。
+// JD2 のローカル API と Click'n'Load の作り物（globalThis.fetch に置く）。online が false なら、つながらない（fetch が失敗する）。
 // downloads・grabbed はダウンロード一覧・リンクグラバーの中身。calls は呼ばれたパス
 export function createFakeJd() {
   const jd = {
@@ -225,17 +252,37 @@ export function createFakeJd() {
     downloads: [] as Record<string, unknown>[],
     grabbed: [] as Record<string, unknown>[],
     calls: [] as string[],
+    // Click'n'Load（/flashgot）に届いた本文と、その応答（status・本文）。cnlOnline が false なら Click'n'Load だけつながらない
+    flashgot: [] as URLSearchParams[],
+    flashgotReply: { status: 200, text: 'success\n' },
+    cnlOnline: true,
+    // false ならローカル API（Deprecated Api）だけつながらない
+    apiOnline: true,
+    // /flashgot の応答を遅らせる（送っている途中を作る）。resolve するまで返さない
+    flashgotGate: null as Promise<void> | null,
     reset() {
       jd.online = false;
       jd.downloads = [];
       jd.grabbed = [];
       jd.calls = [];
+      jd.flashgot = [];
+      jd.flashgotReply = { status: 200, text: 'success\n' };
+      jd.cnlOnline = true;
+      jd.apiOnline = true;
+      jd.flashgotGate = null;
     },
-    async fetch(input: string | URL): Promise<Response> {
+    async fetch(input: string | URL, init?: RequestInit): Promise<Response> {
       await tick();
       const url = new URL(String(input));
       jd.calls.push(url.pathname.slice(1));
-      if (!jd.online) throw new TypeError('Failed to fetch');
+      const cnl = /^\/(jdcheck\.js|flashgot)$/.test(url.pathname);
+      if (!jd.online || (cnl ? !jd.cnlOnline : !jd.apiOnline)) throw new TypeError('Failed to fetch');
+      if (url.pathname === '/jdcheck.js') return new Response("jdownloader=true;\nvar version='48637';\n");
+      if (url.pathname === '/flashgot') {
+        jd.flashgot.push(new URLSearchParams(String(init?.body ?? '')));
+        if (jd.flashgotGate) await jd.flashgotGate;
+        return new Response(jd.flashgotReply.text, { status: jd.flashgotReply.status });
+      }
       const data =
         url.pathname === '/jd/version'
           ? jd.version

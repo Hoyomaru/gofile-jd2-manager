@@ -5,7 +5,8 @@ import type { LogEntry } from '@/utils/tab-cleaner';
 import { enqueue, errorText } from './core';
 import { clearRecords } from './log';
 import { handleNotFound } from './close';
-import { checkJd, importDone, markDone } from './done';
+import { checkJd, importDone } from './done';
+import { checkCnl, clearHistory, clearUnsent, dropUnsent, rememberPassword, resendUnsent, sendFromPage } from './send';
 import { forgetRetry, handleTooMany, retryGaveUp } from './retry';
 import { setPassword } from './password';
 import { openList, startReopen } from './open';
@@ -21,6 +22,35 @@ type Respond = (response?: unknown) => void;
 const reply = (p: Promise<unknown>, sendResponse: Respond) =>
   p.then(sendResponse, (e: unknown) => sendResponse({ error: errorText(e) }));
 
+// 拡張機能の中のページ（ポップアップ・設定の画面）から
+const fromExtension = (sender: Sender) => !!sender.url?.startsWith(browser.runtime.getURL('/'));
+// Gofile のページの content script（ブリッジ）から
+const fromGofilePage = (sender: Sender) =>
+  sender.tab?.id != null && /^https:\/\/(www\.)?gofile\.io\//.test(sender.url ?? sender.tab.url ?? '');
+
+// ページの中の画面からの頼み（src/utils/cnl.ts の PAGE_REQUESTS）。知らない種類なら null
+function onPageRequest(msg: Message, sender: Sender): Promise<unknown> | null {
+  const tab = { id: sender.tab?.id, url: sender.url ?? sender.tab?.url };
+  switch (msg.type) {
+    case 'cnlSend':
+      return sendFromPage(msg, tab);
+    case 'cnlCheck':
+      return checkCnl();
+    case 'cnlResend':
+      return resendUnsent();
+    case 'cnlDropUnsent':
+      return dropUnsent(msg.id).then((count) => ({ count }));
+    case 'cnlClearUnsent':
+      return clearUnsent().then((count) => ({ count }));
+    case 'cnlClearHistory':
+      return clearHistory().then(() => ({}));
+    case 'cnlPassword':
+      return rememberPassword(msg.ids, msg.password).then(() => ({}));
+    default:
+      return null;
+  }
+}
+
 // 戻り値 true: あとで sendResponse する（Chrome の決まり）
 export function onMessage(msg: Message, sender: Sender, sendResponse: Respond): true | undefined {
   const tabId = sender.tab?.id;
@@ -32,12 +62,24 @@ export function onMessage(msg: Message, sender: Sender, sendResponse: Respond): 
     sendResponse(startScan());
     return;
   }
-  if (msg?.type === 'sent' && Array.isArray(msg.urls)) {
-    markDone(
-      msg.urls.filter((u): u is string => typeof u === 'string'),
-      tabId,
-    ).catch((e: unknown) => console.warn(e));
-    return;
+  // ---- JD2 へ送る（Gofile のページの中の画面から、ブリッジを通して届く）----
+  if (typeof msg?.type === 'string' && msg.type.startsWith('cnl') && fromGofilePage(sender)) {
+    const p = onPageRequest(msg, sender);
+    if (!p) return undefined;
+    reply(p, sendResponse);
+    return true;
+  }
+  if (msg?.type === 'openOptions' && (fromGofilePage(sender) || fromExtension(sender))) {
+    reply(
+      browser.runtime.openOptionsPage().then(() => ({})),
+      sendResponse,
+    );
+    return true;
+  }
+  // 送る設定の画面の「つながるか確かめる」（接続先を渡す）
+  if (msg?.type === 'cnlCheck' && fromExtension(sender)) {
+    reply(checkCnl(String(msg.url ?? '')), sendResponse);
+    return true;
   }
   // JD2 につながるか確かめる（拡張機能の中の設定の画面から）
   if (msg?.type === 'checkJd' && sender.url?.startsWith(browser.runtime.getURL('/'))) {

@@ -1,10 +1,11 @@
-// 設定の画面（タブで開く）。履歴の保存期間、JD2 の接続先、ダウンロード済みの記録の書き出し・読み込み・消去。
+// 設定の画面（タブで開く）。履歴の保存期間、JD2 へ送る設定、JD2 の接続先、ダウンロード済みの記録の書き出し・読み込み・消去。
 // ポップアップに入れると高さが 600px を超えるので、たまにしか使わないものをここに分けた。
 // 済みの記録の書き込みは background の 1 本の列で行う決まりなので、ここから storage.local には書かない
 import { browser } from 'wxt/browser';
 import { DEFAULTS, makeDoneExport, parseDoneExport, type DoneRecord, type Settings } from '@/utils/tab-cleaner';
 import { confirmTwice } from '@/utils/confirm-twice';
 import { checkJdUrl } from '@/utils/jd2';
+import { cnlPermissionPattern, INVALID_CNL_URL, isLocalCnl, normalizeCnlUrl, parseDirs } from '@/utils/cnl';
 
 // id の要素を取る。HTML にない id を書いたら、すぐ気づけるよう例外にする
 function $<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -27,6 +28,63 @@ retention.addEventListener('change', () => {
   // 期限切れの削除は background が行う（保存期間の変化を見ている）
   browser.storage.sync.set({ retentionDays: Number(retention.value) }).catch(() => {});
 });
+
+// ---- JD2 へ送る（Click'n'Load）----
+// 接続先は欄を離れた時（change）に整えて保存する。形が違う時は保存しない。
+// ほかの PC の時は、その PC を呼ぶ権限を「つながるか確かめる」で頼む（権限を頼めるのはボタンを押した時だけ）
+const cnlUrl = $<HTMLInputElement>('cnlUrl');
+const cnlResult = $('cnlResult');
+cnlUrl.addEventListener('change', () => {
+  const url = normalizeCnlUrl(cnlUrl.value);
+  if (!url) {
+    say(cnlResult, `保存していません：${INVALID_CNL_URL}`, 'warn');
+    return;
+  }
+  cnlUrl.value = url;
+  say(cnlResult, isLocalCnl(url) ? '' : 'ほかの PC の JD2 です。「つながるか確かめる」を押して、送る許可をしてください');
+  browser.storage.sync.set({ cnlUrl: url }).catch(() => {});
+});
+
+type CheckCnlReply = { version: string } | { error: string };
+button('cnlCheck').addEventListener('click', async () => {
+  const btn = button('cnlCheck');
+  const url = normalizeCnlUrl(cnlUrl.value);
+  if (!url) {
+    say(cnlResult, INVALID_CNL_URL, 'warn');
+    return;
+  }
+  if (!isLocalCnl(url)) {
+    const granted = await browser.permissions.request({ origins: [cnlPermissionPattern(url)] }).catch(() => false);
+    if (!granted) {
+      say(cnlResult, `${new URL(url).host} へ送る許可がないので、確かめられません`, 'warn');
+      return;
+    }
+  }
+  btn.disabled = true;
+  say(cnlResult, '確かめています…');
+  const r = (await browser.runtime.sendMessage({ type: 'cnlCheck', url }).catch(() => null)) as CheckCnlReply | null;
+  btn.disabled = false;
+  if (!r) say(cnlResult, '確かめられませんでした（応答がありません）。拡張機能を再読み込みしてください。', 'warn');
+  else if ('error' in r) say(cnlResult, `つながりません：${r.error}`, 'warn');
+  else say(cnlResult, `つながりました（JDownloader 2${r.version ? ` ビルド ${r.version}` : ''}）`, 'ok');
+});
+
+// 保存先は欄を離れた時に保存する（同じものは 1 つにまとめる）
+const cnlDirs = $<HTMLTextAreaElement>('cnlDirs');
+cnlDirs.addEventListener('change', () => {
+  const dirs = parseDirs(cnlDirs.value);
+  cnlDirs.value = dirs.join('\n');
+  say($('cnlDirsResult'), dirs.length ? '' : 'JD2 の既定の保存先に送ります');
+  browser.storage.sync.set({ cnlDirs: dirs }).catch(() => {});
+});
+
+const CNL_SWITCHES = ['cnlAutoStart', 'cnlCloseTab', 'cnlAutoResend', 'cnlWarnDup'] as const;
+for (const key of CNL_SWITCHES) {
+  const sw = $<HTMLInputElement>(key);
+  sw.addEventListener('change', () => {
+    browser.storage.sync.set({ [key]: sw.checked }).catch(() => {});
+  });
+}
 
 // ---- JD2 で落とし終えるのを見届ける ----
 // 欄を離れた時（change）に確かめて保存する。形が違う時は保存しない
@@ -143,11 +201,20 @@ browser.storage.onChanged.addListener((changes, area) => {
     retention.value = String(changes.retentionDays.newValue ?? DEFAULTS.retentionDays);
   if (area === 'sync' && changes.jdApiUrl && document.activeElement !== jdApiUrl)
     jdApiUrl.value = String(changes.jdApiUrl.newValue ?? DEFAULTS.jdApiUrl);
+  if (area === 'sync' && changes.cnlUrl && document.activeElement !== cnlUrl)
+    cnlUrl.value = String(changes.cnlUrl.newValue ?? DEFAULTS.cnlUrl);
+  if (area === 'sync' && changes.cnlDirs && document.activeElement !== cnlDirs)
+    cnlDirs.value = parseDirs(changes.cnlDirs.newValue ?? DEFAULTS.cnlDirs).join('\n');
+  for (const key of CNL_SWITCHES)
+    if (area === 'sync' && changes[key]) $<HTMLInputElement>(key).checked = !!(changes[key].newValue ?? DEFAULTS[key]);
 });
 
 (async () => {
   const s = (await browser.storage.sync.get(DEFAULTS)) as Settings;
   retention.value = String(s.retentionDays);
   jdApiUrl.value = s.jdApiUrl;
+  cnlUrl.value = s.cnlUrl;
+  cnlDirs.value = parseDirs(s.cnlDirs).join('\n');
+  for (const key of CNL_SWITCHES) $<HTMLInputElement>(key).checked = !!s[key];
   await showDoneCount();
 })();

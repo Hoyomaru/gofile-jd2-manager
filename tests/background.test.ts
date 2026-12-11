@@ -430,7 +430,7 @@ test('待ち行列: 開いたばかりで URL がまだ見えないタブも上�
 });
 
 // ---- ダウンロード済み：JD2 で落とし終えるのを見届ける ----
-// gofile-jd2 から「送れた」（sent）が届いたら、JD2 につながれば JD2 待ち（storage.local の jdPending）にし、
+// Gofile のページから JD2 へ送れたら、JD2 のローカル API につながれば JD2 待ち（storage.local の jdPending）にし、
 // 1 分ごとのアラームで JD2 の一覧を見て、落とし終えたら済み（done）にする。つながらなければ、すぐ済みにする
 
 const doneIds = () => Object.keys((chrome.storage.local.data.done as object | undefined) ?? {});
@@ -444,10 +444,15 @@ const jdLink = (uuid: number, id: string, finished: boolean) => ({
   bytesTotal: 100,
   speed: 0,
 });
-const sent = (urls: string[], tabId = 5) => sendMessage(chrome, { type: 'sent', urls }, { tab: { id: tabId } });
+// Gofile のページ（タブ tabId）の「JD2 へ送る」で送る。Click'n'Load は受け付ける（ローカル API は jd.apiOnline しだい）
+const sent = (urls: string[], tabId = 5) => {
+  jd.online = true;
+  return sendMessage(chrome, { type: 'cnlSend', urls }, { tab: { id: tabId, url: urls[0] }, url: urls[0] });
+};
 
 test('JD2 待ち: JD2 につながらなければ、送れた時にすぐ済みにする（#file= 付きは覚えない）', async () => {
   chrome._state.tabs.push(gofileTab(5, 'Off111'));
+  jd.apiOnline = false;
   await sent(['https://gofile.io/d/Off111', 'https://gofile.io/d/Part11#file=abc']);
   await waitFor(() => doneIds().length === 1, 8000);
   assert.deepEqual(doneIds(), ['Off111']);
@@ -462,7 +467,8 @@ test('JD2 待ち: 接続先が空（見届けない）なら JD2 を呼ばずに
   jd.online = true;
   await sent(['https://gofile.io/d/NoJd11']);
   await waitFor(() => doneIds().includes('NoJd11'));
-  assert.deepEqual(jd.calls, []);
+  // 呼んだのは送る（Click'n'Load）だけ
+  assert.deepEqual(jd.calls, ['flashgot']);
   assert.equal(pendingOf(), undefined);
 });
 

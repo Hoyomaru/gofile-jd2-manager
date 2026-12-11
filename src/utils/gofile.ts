@@ -75,7 +75,7 @@ export function parseGofileList(text: unknown, { bareIds = true }: { bareIds?: b
 // ---- ページの判定（ページ内で実行する）----
 // - notFound: タイトルと見出しの両方が一致した時だけ（どちらか片方だけでは閉じない）
 // - tooMany: アクセス集中時の「Too many requests」だけが書かれたページ
-// - password: パスワードの入力を待っている（gofile-jd2 と同じ目印）
+// - password: パスワードの入力を待っている（JD2 へ送る画面がパスワードを読むのと同じ目印）
 export function probe(): ProbeResult {
   // biome-ignore lint/performance/useDomNodeTextContent: 画面に見えている文字だけで判定したい（textContent は script や隠れた要素の文字も拾う）
   if (/^too many requests\.?$/i.test((document.body?.innerText || '').trim())) return 'tooMany';

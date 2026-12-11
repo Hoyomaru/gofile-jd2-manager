@@ -32,4 +32,7 @@ npm run e2e        # ビルドして E2E だけ（初回は npx playwright insta
 - テストの `waitFor` には、確かめたい最後の状態を書く（途中の目印で止めない）。時計を進めている間の `setImmediate` は 1 ミリ秒ずつ後ろに回るので、時計の区切りが処理の途中に来るとそこで止まり、負荷が高い時だけまれに落ちる（#23 で直した例）。
 - ポップアップの高さは 600px まで（E2E が見張っている）。
 - 権限は最小限にする（`tabs` 権限は使わない）。権限を変えたら README の「必要な権限」の表も直す。
-- gofile-jd2 からの知らせ（`window.postMessage({ source: 'gofile-jd2', type: 'sent', urls })`）の形を変えるときは、gofile-jd2 側と両方の README も一緒に直す。
+- JD2 へ送る画面（v0.11.0 で gofile-jd2 から移したもの）は、Gofile のページの MAIN world（`src/page/`）とブリッジ（`src/entrypoints/jd2-bridge.content.ts`）に分かれている。MAIN world では chrome API を使えないので、頼みはブリッジ経由で background（`src/background/send.ts`）に送る。頼みの種類を足したら `src/utils/cnl.ts` の `PAGE_REQUESTS` にも足す（ブリッジはそれ以外を通さない）。
+- 送信履歴（`sendHistory`）・未送信（`unsent`）・ページで入れたパスワード（`pagePasswords`）を storage.local に書くのは `send.ts` だけ。ブリッジとページの中の画面は storage に書かない（テストで見張っている）。
+- Gofile の内部（FileManager・DOM・`/js/ui/*.js`）を読む処理は `src/page/gofile-fm.ts` の `gofile` オブジェクトにまとめる。新しい依存点を足したら、README の「Gofile への依存点」の表と `scripts/check-gofile.mjs`（週次の点検）も直す。
+- E2E の作り物の Gofile は `Fm…` のフォルダだけ FileManager と画面部品を持つ。見た目や Gofile 自身との組み合わせは実際のページで確かめる（PR の「確かめたこと」に書く）。
