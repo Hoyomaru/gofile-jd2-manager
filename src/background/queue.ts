@@ -16,7 +16,7 @@ import {
   type OpenQueue,
   type QueueItem,
   type QueueStatus,
-} from '@/utils/tab-cleaner';
+} from '@/utils/settings';
 import { getSettings, sleep, tabUrl, type Tab, type TabId } from './core';
 import { removeFromLog } from './log';
 import { allowDone } from './done';

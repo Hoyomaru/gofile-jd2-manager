@@ -12,7 +12,7 @@ import {
   type ScanResult,
   type Settings,
   type Status,
-} from '@/utils/tab-cleaner';
+} from '@/utils/settings';
 import { confirmTwice } from '@/utils/confirm-twice';
 
 type SwitchKey = 'autoNotFound' | 'autoDedupe' | 'autoRetry' | 'autoDone';
@@ -239,7 +239,7 @@ function renderAutoSummary(): void {
 
 // ---- 初期化 ----
 async function init(): Promise<void> {
-  // 回数は utils/tab-cleaner.ts の RETRY_MAX に合わせる（HTML の文は読み込み前の仮の表示）
+  // 回数は utils/settings.ts の RETRY_MAX に合わせる（HTML の文は読み込み前の仮の表示）
   $('retryDesc').textContent = `間隔をあけて最大${RETRY_MAX}回まで。タブは閉じません`;
   const s = (await browser.storage.sync.get(DEFAULTS)) as Settings;
   for (const key of SWITCHES) {

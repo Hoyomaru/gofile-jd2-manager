@@ -1,7 +1,7 @@
 // 今開いている Gofile タブの状況（ポップアップの表示）と、アイコンのバッジ。
 import { browser } from 'wxt/browser';
 import { contentIdFromUrl } from '@/utils/gofile';
-import type { Status } from '@/utils/tab-cleaner';
+import type { Status } from '@/utils/settings';
 import { tabUrl, type Tab } from './core';
 import { groupByContent, splitDuplicates } from './dedupe';
 import { getRetryMap } from './retry';
@@ -46,7 +46,7 @@ export async function getStatus(): Promise<Status> {
 // タブの変化は一度にたくさん届くので、BADGE_DELAY の間はまとめて 1 回だけ数える
 const BADGE_DELAY = 200;
 const BADGE_COLOR = '#8f5400'; // ポップアップの注意の色（--warn）
-const APP_NAME = 'Gofile Tab Cleaner';
+const APP_NAME = 'Gofile JD2 Manager';
 let badgeTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function initBadge(): void {

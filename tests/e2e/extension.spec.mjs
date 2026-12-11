@@ -43,7 +43,7 @@ test('パスワード待ち: 数えてバッジとポップアップのボタン
     .toEqual(['Pw111111']);
   await expect.poll(() => badgeText(sw)).toBe('1');
   expect(await sw.evaluate(() => chrome.action.getTitle({}))).toBe(
-    'Gofile Tab Cleaner\n手を付けたほうがいいタブ：パスワード待ち 1',
+    'Gofile JD2 Manager\n手を付けたほうがいいタブ：パスワード待ち 1',
   );
 
   const popup = await openPopup(context, extensionId);
@@ -335,8 +335,8 @@ test('右クリック: ページの Gofile リンクをまとめて開く（ほ�
   );
   expect(r).toMatchObject({ queued: 2, skipped: { open: 0, queued: 0, notFound: 0, done: 0, full: 0 } });
   // 結果は右クリックしたページの右下に出す
-  await expect(page.locator('#gofile-tab-cleaner-toast [role=status]')).toHaveText(
-    'Gofile Tab Cleaner：2 件を待ち行列に入れました',
+  await expect(page.locator('#gofile-jd2-manager-toast [role=status]')).toHaveText(
+    'Gofile JD2 Manager：2 件を待ち行列に入れました',
   );
   await expect
     .poll(() => gofileTabUrls(sw), { timeout: 10_000 })
@@ -352,10 +352,10 @@ test('設定の画面: 済みの記録を書き出し、読み込みで別のプ
   expect(options.url()).toBe(`chrome-extension://${extensionId}/options.html`);
   await expect(options.locator('#doneDesc')).toHaveText(/^2 件。/);
   const [download] = await Promise.all([options.waitForEvent('download'), options.click('#exportDone')]);
-  expect(download.suggestedFilename()).toMatch(/^gofile-tab-cleaner-done-\d{8}\.json$/);
+  expect(download.suggestedFilename()).toMatch(/^gofile-jd2-manager-done-\d{8}\.json$/);
   const fs = await import('node:fs/promises');
   const file = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
-  expect(file).toMatchObject({ format: 'gofile-tab-cleaner/done', version: 1, count: 2 });
+  expect(file).toMatchObject({ format: 'gofile-jd2-manager/done', version: 1, count: 2 });
 
   // 別の環境のつもりで記録を入れ替え、書き出したファイルを読み込む（件数の表示も storage の変化で変わる）
   await storageSet(sw, 'local', { done: { Bbb22222: 1_800_000_000_000, Ccc33333: 1 } });

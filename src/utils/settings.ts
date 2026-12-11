@@ -144,7 +144,7 @@ export function openResultText(r: OpenListResult | null | undefined): string {
 
 // ---- 済みの記録の書き出し・読み込み ----
 // 拡張機能を入れ直したり、読み込むフォルダを移したりすると storage は空になるので、ファイルに書き出して持ち越す
-export const DONE_EXPORT_FORMAT = 'gofile-tab-cleaner/done';
+export const DONE_EXPORT_FORMAT = 'gofile-jd2-manager/done';
 export interface DoneExport {
   format: typeof DONE_EXPORT_FORMAT;
   version: 1;

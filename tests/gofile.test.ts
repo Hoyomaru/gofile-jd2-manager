@@ -1,10 +1,10 @@
-// utils/gofile.ts（Gofile の URL と画面の見分け方）と utils/tab-cleaner.ts（共通の決まりごと）のテスト。
+// utils/gofile.ts（Gofile の URL と画面の見分け方）と utils/settings.ts（共通の決まりごと）のテスト。
 // 実行: npm test
 // Gofile の文言や URL の形が変わって utils/gofile.ts を直したら、ここに今の形の例を足してから直す。
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import * as gofile from '../src/utils/gofile';
-import * as tabCleaner from '../src/utils/tab-cleaner';
+import * as settings from '../src/utils/settings';
 
 test('contentIdFromUrl: /d/<id> から id を取り出す', () => {
   assert.equal(gofile.contentIdFromUrl('https://gofile.io/d/AbC123'), 'AbC123');
@@ -191,10 +191,10 @@ test('probe: パスワードの入力待ち', () => {
   assert.equal(withDocument({ title: 'My Folder · Gofile' }, gofile.probe), null);
 });
 
-test('tabCleaner: 既定値と上限', () => {
-  assert.equal(tabCleaner.QUEUE_MAX, 2000);
-  assert.deepEqual([...tabCleaner.OPEN_LIMITS], [0, 5, 10, 20]);
-  assert.deepEqual(tabCleaner.DEFAULTS, {
+test('settings: 既定値と上限', () => {
+  assert.equal(settings.QUEUE_MAX, 2000);
+  assert.deepEqual([...settings.OPEN_LIMITS], [0, 5, 10, 20]);
+  assert.deepEqual(settings.DEFAULTS, {
     autoNotFound: true,
     autoDedupe: true,
     autoRetry: true,
@@ -209,8 +209,8 @@ test('tabCleaner: 既定値と上限', () => {
     cnlAutoResend: true,
     cnlWarnDup: true,
   });
-  assert.ok(tabCleaner.DONE_MAX > 0);
-  assert.ok(tabCleaner.RETRY_MAX > 0);
+  assert.ok(settings.DONE_MAX > 0);
+  assert.ok(settings.RETRY_MAX > 0);
 });
 
 test('withinRetention: 日数を過ぎた履歴を除き、0 なら全部残す', () => {
@@ -222,23 +222,23 @@ test('withinRetention: 日数を過ぎた履歴を除き、0 なら全部残す'
     { at: now - 8 * day, url: 'c' },
   ];
   assert.deepEqual(
-    tabCleaner.withinRetention(log, 7).map((e) => e.url),
+    settings.withinRetention(log, 7).map((e) => e.url),
     ['a', 'b'],
   );
   assert.deepEqual(
-    tabCleaner.withinRetention(log, 0).map((e) => e.url),
+    settings.withinRetention(log, 0).map((e) => e.url),
     ['a', 'b', 'c'],
   );
 });
 
 test('isDone: 自分のキーだけを見て、プロトタイプにある名前は済みにしない', () => {
   const done = { AbC123: 1 };
-  assert.equal(tabCleaner.isDone(done, 'AbC123'), true);
-  assert.equal(tabCleaner.isDone(done, 'abc123'), false);
+  assert.equal(settings.isDone(done, 'AbC123'), true);
+  assert.equal(settings.isDone(done, 'abc123'), false);
   for (const id of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf']) {
-    assert.equal(tabCleaner.isDone(done, id), false, id);
+    assert.equal(settings.isDone(done, id), false, id);
   }
-  assert.equal(tabCleaner.isDone(undefined, 'AbC123'), false);
+  assert.equal(settings.isDone(undefined, 'AbC123'), false);
 });
 
 // ---- まとめて開いた結果の文（ポップアップと右クリックの知らせで同じものを使う）----
@@ -252,36 +252,36 @@ const skipped = (s: Partial<Record<'open' | 'queued' | 'notFound' | 'done' | 'fu
 });
 test('openResultText: 待ち行列に入れた数・飛ばした数・読めなかった行を 1 文にする', () => {
   assert.equal(
-    tabCleaner.openResultText({ queued: 2, skipped: skipped({ open: 1, done: 3 }), unreadable: 1 }),
+    settings.openResultText({ queued: 2, skipped: skipped({ open: 1, done: 3 }), unreadable: 1 }),
     '2 件を待ち行列に入れました。飛ばした分：開いている 1・済み 3。読み取れなかった行 1 件',
   );
   assert.equal(
-    tabCleaner.openResultText({ queued: 0, skipped: skipped({ notFound: 2 }), unreadable: 0 }),
+    settings.openResultText({ queued: 0, skipped: skipped({ notFound: 2 }), unreadable: 0 }),
     '開くものはありませんでした。飛ばした分：不存在 2',
   );
   assert.equal(
-    tabCleaner.openResultText({ queued: 1, skipped: skipped({ queued: 2, full: 5 }), unreadable: 0 }),
+    settings.openResultText({ queued: 1, skipped: skipped({ queued: 2, full: 5 }), unreadable: 0 }),
     '1 件を待ち行列に入れました。飛ばした分：待ち行列にある 2・上限（2000 件）を超えた 5',
   );
-  assert.equal(tabCleaner.openResultText({ error: 'x' }), '開けませんでした（x）。');
-  assert.match(tabCleaner.openResultText(null), /応答がありません/);
+  assert.equal(settings.openResultText({ error: 'x' }), '開けませんでした（x）。');
+  assert.match(settings.openResultText(null), /応答がありません/);
 });
 
 // ---- 済みの記録の書き出し・読み込み ----
 test('済みの記録: 書き出した形をそのまま読み込める', () => {
   const done = { AbC123: 1_700_000_000_000, Xyz789: 1_700_000_000_500 };
-  const file = JSON.parse(JSON.stringify(tabCleaner.makeDoneExport(done, 1_800_000_000_000)));
-  assert.equal(file.format, 'gofile-tab-cleaner/done');
+  const file = JSON.parse(JSON.stringify(settings.makeDoneExport(done, 1_800_000_000_000)));
+  assert.equal(file.format, 'gofile-jd2-manager/done');
   assert.equal(file.count, 2);
-  assert.deepEqual(tabCleaner.parseDoneExport(file), { done, invalid: 0 });
+  assert.deepEqual(settings.parseDoneExport(file), { done, invalid: 0 });
   // 中身だけの形（{ contentId: 時刻 }）も受け付ける
-  assert.deepEqual(tabCleaner.parseDoneExport(done), { done, invalid: 0 });
+  assert.deepEqual(settings.parseDoneExport(done), { done, invalid: 0 });
 });
 
 test('済みの記録: ID と時刻の形が違うものは数えて捨て、知らない形は null', () => {
-  const r = tabCleaner.parseDoneExport(
+  const r = settings.parseDoneExport(
     JSON.parse(
-      '{"format":"gofile-tab-cleaner/done","version":1,"done":{"Ok1234":1,"bad-id":2,"__proto__":3,"NoTime1":"x","Neg111":-1}}',
+      '{"format":"gofile-jd2-manager/done","version":1,"done":{"Ok1234":1,"bad-id":2,"__proto__":3,"NoTime1":"x","Neg111":-1}}',
     ),
   );
   assert.deepEqual(r, { done: { Ok1234: 1 }, invalid: 4 });
@@ -292,13 +292,13 @@ test('済みの記録: ID と時刻の形が違うものは数えて捨て、知
     'x',
     [],
     { format: 'other/thing', done: {} },
-    { format: 'gofile-tab-cleaner/done', version: 2, done: {} },
+    { format: 'gofile-jd2-manager/done', version: 2, done: {} },
   ]) {
-    assert.equal(tabCleaner.parseDoneExport(v), null, JSON.stringify(v));
+    assert.equal(settings.parseDoneExport(v), null, JSON.stringify(v));
   }
 });
 
 test('済みの記録: 合わせる時は新しい時刻を残し、上限を超えたら古いものから消す', () => {
-  const r = tabCleaner.mergeDone({ Aaa111: 5, Bbb222: 5 }, { Bbb222: 9, Ccc333: 1, Aaa111: 1 }, 2);
+  const r = settings.mergeDone({ Aaa111: 5, Bbb222: 5 }, { Bbb222: 9, Ccc333: 1, Aaa111: 1 }, 2);
   assert.deepEqual(r, { done: { Bbb222: 9, Aaa111: 5 }, added: 1, updated: 1 });
 });

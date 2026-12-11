@@ -2,7 +2,7 @@
 // リンクの上ならそのリンク 1 つ。それ以外は、選択範囲があればその中のリンクと文字、なければページ全体のリンクを拾う。
 // ページの中を読むのは右クリックした時だけ（activeTab）。読めないページ（chrome:// など）では選択した文字だけを使う。
 import { browser, type Browser } from 'wxt/browser';
-import { openResultText, type OpenListResult } from '@/utils/tab-cleaner';
+import { openResultText, type OpenListResult } from '@/utils/settings';
 import type { Tab, TabId } from './core';
 import { openList } from './open';
 
@@ -127,7 +127,7 @@ function showToast(tabId: TabId, message: string): void {
 // ページの中で動く（executeScript の func。外の変数を使わない）。
 // ページの CSS の影響を受けないよう shadow root の中に作り、前の知らせが残っていれば置き換える
 function toastInPage(message: string): void {
-  const ID = 'gofile-tab-cleaner-toast';
+  const ID = 'gofile-jd2-manager-toast';
   document.getElementById(ID)?.remove();
   const host = document.createElement('div');
   host.id = ID;
@@ -135,7 +135,7 @@ function toastInPage(message: string): void {
   const root = host.attachShadow({ mode: 'open' });
   const box = document.createElement('div');
   box.setAttribute('role', 'status');
-  box.textContent = `Gofile Tab Cleaner：${message}`;
+  box.textContent = `Gofile JD2 Manager：${message}`;
   box.style.cssText = [
     'max-width:360px',
     'padding:10px 14px',

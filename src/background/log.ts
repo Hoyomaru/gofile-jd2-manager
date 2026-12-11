@@ -1,7 +1,7 @@
 // 閉じたタブの履歴（storage.local の log）と、済みの記録（done）の読み書き。
 // 書き込みはどれも withLog の列に並べる（書き込みの途中に別の書き込みが割り込んで、内容を書き戻さないように）
 import { browser } from 'wxt/browser';
-import { withinRetention, type DoneRecord, type LogEntry } from '@/utils/tab-cleaner';
+import { withinRetention, type DoneRecord, type LogEntry } from '@/utils/settings';
 import type { PendingRecord } from '@/utils/jd2';
 import { getSettings, withLog } from './core';
 

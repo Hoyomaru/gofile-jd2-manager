@@ -250,9 +250,9 @@ export function addPassword(all: PasswordRecord, ids: unknown[], password: strin
 // ページの中の画面は chrome API を使えないので、ブリッジを通して background に頼む。
 // つなぎ方：ページの中の画面が document_start で MessageChannel を作り、片方の口をこの印の window.postMessage で渡す。
 // ブリッジは最初の 1 通だけを受け取り、ページのスクリプトには渡さない（以後のやりとりはその口だけで行う）
-export const BRIDGE_HELLO = 'gofile-tab-cleaner/jd2-hello';
+export const BRIDGE_HELLO = 'gofile-jd2-manager/hello';
 // ブリッジがいる印（<html> の data 属性）。古い gofile-jd2（ユーザースクリプト）が見て、二重にツールバーを出さない
-export const BRIDGE_MARK = 'gofileTabCleanerJd2';
+export const BRIDGE_MARK = 'gofileJd2Manager';
 // 送る・送り直すなどの頼み（ページ → background）の種類。ブリッジはこれ以外を通さない
 export const PAGE_REQUESTS = [
   'cnlSend',

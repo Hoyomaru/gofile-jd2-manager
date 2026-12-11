@@ -192,13 +192,13 @@ test('バッジ: ツールチップに数の内訳を出し、0 なら名前だ�
   await sendMessage(chrome, { type: 'password', contentId: 'Pw1111' }, { tab: { id: 7 } });
   await sleep(400);
   assert.equal(chrome.action.badge.text, '2');
-  assert.equal(chrome.action.badge.title, 'Gofile Tab Cleaner\n手を付けたほうがいいタブ：重複 1・パスワード待ち 1');
+  assert.equal(chrome.action.badge.title, 'Gofile JD2 Manager\n手を付けたほうがいいタブ：重複 1・パスワード待ち 1');
 
   chrome._state.tabs.length = 0;
   chrome.tabs.onRemoved.emit(1, {});
   await sleep(400);
   assert.equal(chrome.action.badge.text, '');
-  assert.equal(chrome.action.badge.title, 'Gofile Tab Cleaner');
+  assert.equal(chrome.action.badge.title, 'Gofile JD2 Manager');
 });
 
 // ---- 済みの記録の読み込み ----

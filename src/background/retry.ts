@@ -3,7 +3,7 @@
 // さらに全タブで再読み込みの時刻を RETRY_GAP ずつずらし、一斉に再アクセスしないようにする。
 // 実際の待機と再読み込みはタブ側（content script）で行う（service worker は止まることがあるため）。
 import { browser } from 'wxt/browser';
-import { RETRY_MAX, type TooManyReply } from '@/utils/tab-cleaner';
+import { RETRY_MAX, type TooManyReply } from '@/utils/settings';
 import { enqueue, getSettings, sleep, type TabId } from './core';
 import { REOPEN_GAP } from './queue';
 

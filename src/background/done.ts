@@ -3,7 +3,7 @@
 // JD2 につながる時は、送ったものをいったん jdPending（JD2 待ち）に置き、JD2 で落とし終えたのを見届けてから done に移す。
 import { browser } from 'wxt/browser';
 import { contentIdFromUrl } from '@/utils/gofile';
-import { capDone, isDone, mergeDone, parseDoneExport } from '@/utils/tab-cleaner';
+import { capDone, isDone, mergeDone, parseDoneExport } from '@/utils/settings';
 import { checkJdUrl, decidePending, linksByContent, type PendingRecord } from '@/utils/jd2';
 import { getSettings, tabUrl, withLog, type Tab, type TabId } from './core';
 import { getDone, getPending } from './log';

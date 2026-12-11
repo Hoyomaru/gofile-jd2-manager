@@ -7,7 +7,7 @@
 import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { contentIdFromUrl, isLoadingTitle, probe } from '@/utils/gofile';
-import type { TooManyReply } from '@/utils/tab-cleaner';
+import type { TooManyReply } from '@/utils/settings';
 
 export default defineContentScript({
   matches: ['https://gofile.io/*', 'https://www.gofile.io/*'],
