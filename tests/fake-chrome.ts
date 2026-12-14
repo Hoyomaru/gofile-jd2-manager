@@ -299,11 +299,13 @@ export function createFakeJd() {
 }
 
 // runtime.onMessage にメッセージを送り、sendResponse で返った値を受け取る。
-// 応答しない（同期で return した）メッセージは undefined、timeout までに応答がなければ失敗にする
+// 応答しない（同期で return した）メッセージは undefined、timeout までに応答がなければ失敗にする。
+// 送り主を渡さなければ、ポップアップから送ったことにする
+export const POPUP_SENDER = { url: 'chrome-extension://test-extension-id/popup.html' };
 export function sendMessage(
   chrome: FakeChrome,
   msg: Record<string, unknown>,
-  sender: Record<string, unknown> = {},
+  sender: Record<string, unknown> = POPUP_SENDER,
   { timeout = 2000 } = {},
 ): Promise<any> {
   return new Promise((resolve, reject) => {

@@ -19,21 +19,21 @@ export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 export const errorText = (e: unknown): string => String((e as Error)?.message || e);
 
-// 処理を1本の列に並べて、同時実行による二重クローズを防ぐ。失敗した時は undefined を返す
-let queue: Promise<unknown> = Promise.resolve();
-export const enqueue = <T>(fn: () => T | Promise<T>): Promise<T | undefined> => {
-  const next = queue.then(fn, fn).catch((e: unknown) => {
-    console.warn(e);
-    return undefined;
-  });
-  queue = next;
-  return next;
+// 処理を 1 本の列に並べる関数を作る（同時に動かすと記録を上書きし合う処理のため）。
+// 前の処理が終わってから次を始め、前が失敗しても次は動く。失敗は呼んだ側にそのまま返し、列の中では console.warn に出す
+export const serialQueue = () => {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(fn: () => T | Promise<T>): Promise<T> => {
+    const next = tail.then(fn, fn);
+    tail = next.catch((e: unknown) => console.warn(e));
+    return next;
+  };
 };
 
+// 処理を1本の列に並べて、同時実行による二重クローズを防ぐ。失敗した時は undefined を返す
+const runQueued = serialQueue();
+// 失敗は列の中で console.warn に出してあるので、ここでは undefined に変えるだけ
+export const enqueue = <T>(fn: () => T | Promise<T>): Promise<T | undefined> => runQueued(fn).catch(() => undefined);
+
 // 履歴（log）と済み（done）の読み書きは専用の列に並べる（一括整理は queue の外で動くため、queue とは別にする）
-let logQueue: Promise<unknown> = Promise.resolve();
-export const withLog = <T>(fn: () => Promise<T>): Promise<T> => {
-  const next = logQueue.then(fn, fn);
-  logQueue = next.catch((e: unknown) => console.warn(e));
-  return next;
-};
+export const withLog: <T>(fn: () => Promise<T>) => Promise<T> = serialQueue();

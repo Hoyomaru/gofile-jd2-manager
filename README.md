@@ -237,7 +237,7 @@ URL の `/d/` の後ろ（contentId）が同じタブを重複とみなします
 
 ## 開発メモ
 
-TypeScript と [WXT](https://wxt.dev/)（拡張機能のビルドツール）で書いています。Node.js 22 以上が必要です。
+TypeScript と [WXT](https://wxt.dev/)（拡張機能のビルドツール）で書いています。Node.js 24 以上が必要です。
 
 ```sh
 npm ci              # 依存を入れる（.wxt/ に型の設定も作る）

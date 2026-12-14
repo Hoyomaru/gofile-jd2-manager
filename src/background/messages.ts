@@ -28,6 +28,24 @@ const fromExtension = (sender: Sender) => !!sender.url?.startsWith(browser.runti
 const fromGofilePage = (sender: Sender) =>
   sender.tab?.id != null && /^https:\/\/(www\.)?gofile\.io\//.test(sender.url ?? sender.tab.url ?? '');
 
+// ポップアップ・設定の画面からだけ受け付ける頼み。ほかから届いたら何もしない（応えない）。
+// cnlCheck はページの中の画面からも届く（PAGE_REQUESTS）ので、ここには入れず、下でそれぞれ確かめる
+const EXTENSION_ONLY = new Set([
+  'scanAll',
+  'status',
+  'reopen',
+  'openList',
+  'retryGaveUp',
+  'focusTab',
+  'queuePause',
+  'queueResume',
+  'queueClear',
+  'clearLog',
+  'clearDone',
+  'checkJd',
+  'importDone',
+]);
+
 // ページの中の画面からの頼み（src/utils/cnl.ts の PAGE_REQUESTS）。知らない種類なら null
 function onPageRequest(msg: Message, sender: Sender): Promise<unknown> | null {
   const tab = { id: sender.tab?.id, url: sender.url ?? sender.tab?.url };
@@ -53,6 +71,7 @@ function onPageRequest(msg: Message, sender: Sender): Promise<unknown> | null {
 
 // 戻り値 true: あとで sendResponse する（Chrome の決まり）
 export function onMessage(msg: Message, sender: Sender, sendResponse: Respond): true | undefined {
+  if (typeof msg?.type === 'string' && EXTENSION_ONLY.has(msg.type) && !fromExtension(sender)) return;
   const tabId = sender.tab?.id;
   if (msg?.type === 'notFound' && tabId != null) {
     enqueue(() => handleNotFound(tabId, msg.contentId));
@@ -82,7 +101,7 @@ export function onMessage(msg: Message, sender: Sender, sendResponse: Respond): 
     return true;
   }
   // JD2 につながるか確かめる（拡張機能の中の設定の画面から）
-  if (msg?.type === 'checkJd' && sender.url?.startsWith(browser.runtime.getURL('/'))) {
+  if (msg?.type === 'checkJd') {
     reply(checkJd(String(msg.url ?? '')), sendResponse);
     return true;
   }
@@ -152,7 +171,7 @@ export function onMessage(msg: Message, sender: Sender, sendResponse: Respond): 
     return true;
   }
   // 済みの記録の読み込み（拡張機能の中の設定の画面から）。Gofile のページの content script などからは受け付けない
-  if (msg?.type === 'importDone' && sender.url?.startsWith(browser.runtime.getURL('/'))) {
+  if (msg?.type === 'importDone') {
     reply(importDone(msg.done), sendResponse);
     return true;
   }
