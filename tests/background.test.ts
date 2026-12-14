@@ -222,6 +222,21 @@ test('importDone: 拡張機能のページ以外（Gofile のページの conten
   assert.deepEqual(chrome.storage.local.data.done, { Aaa111: 5 });
 });
 
+test('ポップアップ・設定の画面向けの頼みは、Gofile のページの content script からは受け付けない', async () => {
+  const log = [{ url: 'https://gofile.io/d/Aaa111', reason: 'notFound', at: 1 }];
+  chrome.storage.local.data.log = log;
+  const fromPage = { url: 'https://gofile.io/d/Aaa111', tab: { id: 3 } };
+  for (const type of ['clearLog', 'clearDone', 'queueClear', 'scanAll', 'status']) {
+    assert.equal(await sendMessage(chrome, { type }, fromPage), undefined, type);
+  }
+  assert.equal(await sendMessage(chrome, { type: 'openList', text: 'gofile.io/d/Bbb222' }, fromPage), undefined);
+  assert.deepEqual(chrome.storage.local.data.log, log);
+  assert.equal(chrome.storage.local.data.openQueue, undefined);
+  // ポップアップからなら受け付ける
+  await sendMessage(chrome, { type: 'clearLog' });
+  assert.deepEqual(chrome.storage.local.data.log ?? [], []);
+});
+
 test('importDone: 形の違う記録は合わせない', async () => {
   chrome.storage.local.data.done = { Aaa111: 5 };
   const r = await sendMessage(chrome, { type: 'importDone', done: { 'bad-id': 1, Ok1111: 'x' } }, extensionPage);

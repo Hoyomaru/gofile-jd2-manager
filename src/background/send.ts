@@ -21,7 +21,7 @@ import {
   validPasswords,
   validUnsent,
 } from '@/utils/cnl';
-import { errorText, getSettings, tabUrl, type TabId } from './core';
+import { errorText, getSettings, serialQueue, tabUrl, type TabId } from './core';
 import { CnlOffline, cnlAdd, cnlCheck } from './cnl';
 import { markDone } from './done';
 
@@ -32,12 +32,7 @@ const RESEND_PERIOD_MIN = 0.5;
 const CLOSE_DELAY = 1_200;
 
 // ---- 記録の読み書き（書くのはこのファイルだけ。どれも 1 本の列に並べる）----
-let storeQueue: Promise<unknown> = Promise.resolve();
-const withSendStore = <T>(fn: () => Promise<T>): Promise<T> => {
-  const next = storeQueue.then(fn, fn);
-  storeQueue = next.catch((e: unknown) => console.warn(e));
-  return next;
-};
+const withSendStore: <T>(fn: () => Promise<T>) => Promise<T> = serialQueue();
 
 const getHistory = async () =>
   validHistory(((await browser.storage.local.get('sendHistory')) as { sendHistory?: unknown }).sendHistory);

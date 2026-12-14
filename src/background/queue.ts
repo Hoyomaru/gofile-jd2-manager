@@ -17,7 +17,7 @@ import {
   type QueueItem,
   type QueueStatus,
 } from '@/utils/settings';
-import { getSettings, sleep, tabUrl, type Tab, type TabId } from './core';
+import { getSettings, serialQueue, sleep, tabUrl, type Tab, type TabId } from './core';
 import { removeFromLog } from './log';
 import { allowDone } from './done';
 
@@ -29,12 +29,7 @@ const LIVE_KEY = 'queueLive';
 
 const warn = (e: unknown) => console.warn(e);
 
-let chain: Promise<unknown> = Promise.resolve();
-const withQueue = <T>(fn: () => Promise<T>): Promise<T> => {
-  const next = chain.then(fn, fn);
-  chain = next.catch(warn);
-  return next;
-};
+const withQueue: <T>(fn: () => Promise<T>) => Promise<T> = serialQueue();
 
 const getQueue = async (): Promise<OpenQueue> =>
   ((await browser.storage.local.get('openQueue')) as { openQueue?: OpenQueue }).openQueue ?? { items: [], paused: false };
