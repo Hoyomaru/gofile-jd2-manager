@@ -12,11 +12,11 @@ import {
   parseDirs,
   parseSendList,
   type PageCommand,
+  type PageUnsent,
   type PriorSend,
   priorSends,
   priorSendText,
   type SendReply,
-  type UnsentEntry,
   unsentUrlCount,
 } from '@/utils/cnl';
 import { connectBridge, getState, isConnected, onMenu, onNotice, onState, patchState, request } from './bridge-client';
@@ -38,6 +38,8 @@ const MENU_HINT = 'ページを右クリックして出る「JD2 へ送る」';
 type Level = Notice['level'];
 interface SendOpts {
   password?: string;
+  // 覚えているパスワードを使う時の ID（平文は background だけが持つ）
+  passwordId?: string;
   dir?: string;
   autoStart?: boolean;
   closeTab?: boolean;
@@ -131,21 +133,23 @@ function rememberPassword(ids: unknown[], password: string): void {
   lastPassword = password;
   // 入れてすぐ送る時のために、こちらの記録にも先に入れておく
   const t = Date.now();
-  const passwords = { ...getState().passwords };
-  for (const id of ids) if (typeof id === 'string' && id) passwords[id] = { p: password, t };
-  patchState({ passwords });
+  const passwordIds = { ...getState().passwordIds };
+  for (const id of ids) if (typeof id === 'string' && id) passwordIds[id] = t;
+  patchState({ passwordIds });
   void request('cnlPassword', { ids, password });
 }
 
-// 表示中のフォルダのパスワード。分からなければ ''
-function pagePassword(): string {
-  const all = getState().passwords;
+// 表示中のフォルダのパスワードの渡し方。覚えていれば ID だけ、ID が合わないサブフォルダなら
+// このタブで最後に入れたもの、どちらも無ければ空
+function pagePassword(): Pick<SendOpts, 'password' | 'passwordId'> {
+  const all = getState().passwordIds;
   const now = Date.now();
   for (const id of gofile.folderIds()) {
-    const e = typeof id === 'string' && id ? all[id] : undefined;
-    if (e && now - e.t < PW_TTL) return e.p;
+    if (typeof id !== 'string' || !id) continue;
+    const t = all[id];
+    if (t && now - t < PW_TTL) return { passwordId: id };
   }
-  return gofile.isProtected() && lastPassword ? lastPassword : '';
+  return gofile.isProtected() && lastPassword ? { password: lastPassword } : {};
 }
 
 // ---------------------------------------------------------------------------
@@ -218,7 +222,7 @@ function busy(): boolean {
 function send(urls: string[], opts: SendOpts = {}): boolean {
   if (busy()) return false;
   sending = true;
-  void deliver(urls, { password: '', closeTab: false, ...defaultSendOptions(), ...opts });
+  void deliver(urls, { password: '', passwordId: '', closeTab: false, ...defaultSendOptions(), ...opts });
   return true;
 }
 
@@ -228,7 +232,7 @@ async function deliver(urls: string[], o: Required<SendOpts>): Promise<void> {
     const r = await request<SendReply>('cnlSend', { urls, ...o });
     if ('ok' in r) {
       notify(
-        `${urls.length} 件の URL を JDownloader 2 へ送りました。${o.password ? 'パスワードも渡しています。' : ''}` +
+        `${urls.length} 件の URL を JDownloader 2 へ送りました。${o.password || o.passwordId ? 'パスワードも渡しています。' : ''}` +
           (o.autoStart ? '自動でダウンロードを開始します' : 'リンクグラバーを確認してください') +
           (o.closeTab ? '。このタブを閉じます' : ''),
         'success',
@@ -315,7 +319,7 @@ function sendText(text: string, opts?: SendOpts, check?: CheckOpts): boolean {
 // 未送信の URL（取っておくのも送り直すのも background。JD2 が起動したら background が自動で送り直す）
 // ---------------------------------------------------------------------------
 let onQueueChange = () => {}; // ツールバーができたら差し替える
-const loadQueue = (): UnsentEntry[] => getState().unsent;
+const loadQueue = (): PageUnsent[] => getState().unsent;
 
 async function resendQueue(): Promise<void> {
   if (busy()) return;
@@ -349,7 +353,7 @@ function openQueue(): void {
         new Date(e.at).toLocaleString('ja-JP'),
         `保存先: ${e.dir || 'JD2 の既定'}`,
         e.autoStart ? '自動で開始' : 'リンクグラバーで止める',
-        ...(e.password ? ['パスワードあり'] : []),
+        ...(e.hasPassword ? ['パスワードあり'] : []),
         ...(e.passwordExpired ? ['パスワードは 24 時間たったので消しました'] : []),
         ...(e.failed ? [`送れなかった理由: ${e.failed.message}（自動では送り直しません）`] : []),
       ];
@@ -804,7 +808,7 @@ async function start(): Promise<void> {
     if (!gofile.isLoaded()) return refuse(NOT_LOADED, 'error');
     const url = gofile.currentFileUrl();
     if (!url) return refuse(NO_CODE, 'error');
-    return sendChecked([url], { password: pagePassword(), closeTab: settings().cnlCloseTab, ...opts }, check);
+    return sendChecked([url], { ...pagePassword(), closeTab: settings().cnlCloseTab, ...opts }, check);
   }
 
   // フォルダのページ：表示中のフォルダ全体
@@ -812,7 +816,7 @@ async function start(): Promise<void> {
     if (!gofile.isLoaded()) return refuse(NOT_LOADED, 'error');
     const code = gofile.folderCode();
     if (!code) return refuse(NO_CODE, 'error');
-    return sendChecked([gofileUrl(code)], { password: pagePassword(), closeTab: settings().cnlCloseTab, ...opts }, check);
+    return sendChecked([gofileUrl(code)], { ...pagePassword(), closeTab: settings().cnlCloseTab, ...opts }, check);
   }
 
   // フォルダのページ：選択した項目（続けてほかの項目も選ぶことがあるので、タブは閉じない）
@@ -824,7 +828,7 @@ async function start(): Promise<void> {
     const urls = entries.map((c) => gofile.entryUrl(c, folderCode)).filter((u): u is string => !!u);
     if (urls.length < entries.length)
       notify(`URL が分からない項目 ${entries.length - urls.length} 件は送っていません`, 'warning');
-    return urls.length ? sendChecked(urls, { password: pagePassword(), ...opts, closeTab: false }, check) : false;
+    return urls.length ? sendChecked(urls, { ...pagePassword(), ...opts, closeTab: false }, check) : false;
   }
 
   // 送るもの・保存先・開始方法・タブを閉じるかを選んで送る
@@ -844,7 +848,7 @@ async function start(): Promise<void> {
          </label>`,
       )
       .join('');
-    const password = pagePassword();
+    const pw = pagePassword();
     ui.popup.open({
       title: '保存先などを選んで JDownloader 2 へ送る',
       size: 'lg',
@@ -853,7 +857,7 @@ async function start(): Promise<void> {
           <div class="space-y-1">
             <div class="mb-1.5 text-xs font-medium text-slate-400">送るもの</div>
             ${radios}
-            ${password ? '<p class="mt-1 text-xs text-slate-500">このページで入れたパスワードも一緒に渡します</p>' : ''}
+            ${pw.password || pw.passwordId ? '<p class="mt-1 text-xs text-slate-500">このページで入れたパスワードも一緒に渡します</p>' : ''}
           </div>
           ${sendOptionsHtml({ withCloseTab: true })}
         </form>`,

@@ -218,6 +218,28 @@ test('ページで入れたパスワードを覚える（Gofile のページか�
   assert.equal(local().pagePasswords.AbC123.p, 'pw');
 });
 
+test('覚えているパスワードは ID だけで送れる。入れてすぐ送っても渡り、つながらない時は未送信に残る', async () => {
+  const remembered = sendMessage(chrome, { type: 'cnlPassword', ids: ['AbC123'], password: 'secret-1' }, fromPage);
+  assert.deepEqual(await send({ urls: [PAGE], passwordId: 'AbC123' }), { ok: true });
+  await remembered;
+  assert.equal(jd.flashgot[0]!.get('dpass'), 'secret-1');
+
+  // 手で入れたものがあればそちら。知らない ID・期限切れは渡さない
+  await send({ urls: [PAGE], passwordId: 'AbC123', password: 'typed' });
+  assert.equal(jd.flashgot[1]!.get('dpass'), 'typed');
+  await send({ urls: [PAGE], passwordId: 'constructor' });
+  assert.equal(jd.flashgot[2]!.get('dpass'), null);
+
+  jd.cnlOnline = false;
+  assert.deepEqual(await send({ urls: [PAGE], passwordId: 'AbC123' }), { queued: true });
+  assert.equal(local().unsent[0].password, 'secret-1');
+
+  jd.cnlOnline = true;
+  local().pagePasswords.AbC123.t = Date.now() - 86_400_000;
+  await send({ urls: [PAGE], passwordId: 'AbC123' });
+  assert.equal(jd.flashgot.at(-1)!.get('dpass'), null);
+});
+
 test('ほかの PC の JD2 は、許可をもらうまで呼ばない', async () => {
   chrome.storage.sync.data.cnlUrl = 'http://192.168.1.10:9666';
   const r = await send({ urls: [PAGE] });
