@@ -1,5 +1,10 @@
 # Gofile JD2 Manager
 
+> [!IMPORTANT]
+> **開発と配布は [jd2-extensions](https://github.com/Hoyomaru/jd2-extensions) に移りました。** 新しい版は [jd2-extensions の Releases](https://github.com/Hoyomaru/jd2-extensions/releases?q=gofile-jd2-manager&expanded=true) からダウンロードしてください。今使っているフォルダの中身を新しい版に入れ替えれば、設定や記録はそのまま引き継がれます。
+>
+> このリポジトリは、これまでの版と履歴を見るために残しています。ここではもう更新しません。
+
 Gofile のページから JDownloader 2（JD2）へ送り、Gofile のコンテンツタブ（`https://gofile.io/d/<contentId>`）を整理する Chrome 拡張機能です。
 
 - **JD2 へ送る**：Gofile のページにツールバーを出し、表示中のフォルダ・選択した項目・貼った URL を Click'n'Load で JD2 へ渡します（v0.11.0 で [gofile-jd2](https://github.com/Hoyomaru/gofile-jd2)（ユーザースクリプト）から移しました）
@@ -28,7 +33,7 @@ Gofile のページから JDownloader 2（JD2）へ送り、Gofile のコンテ�
 
 Chrome ウェブストアには公開していないので、手動で読み込みます。
 
-1. [Releases](https://github.com/Hoyomaru/gofile-jd2-manager/releases/latest) から `gofile-jd2-manager-v<バージョン>.zip` をダウンロードして展開する
+1. [Releases](https://github.com/Hoyomaru/jd2-extensions/releases?q=gofile-jd2-manager&expanded=true) から `gofile-jd2-manager-v<バージョン>.zip` をダウンロードして展開する
 2. Chrome で `chrome://extensions` を開く
 3. 右上の「デベロッパー モード」をオンにする
 4. 「パッケージ化されていない拡張機能を読み込む」で、展開したフォルダ（`manifest.json` が入っているフォルダ）を選ぶ
