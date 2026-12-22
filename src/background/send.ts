@@ -104,6 +104,13 @@ export const rememberPassword = (ids: unknown, password: unknown) =>
     await browser.storage.local.set({ pagePasswords: addPassword(all, ids, password) });
   });
 
+// 覚えているパスワードを ID から引く（無ければ ''）。入れてすぐ送った時も、覚え終えてから読むよう同じ列に並べる
+const storedPassword = (id: string) =>
+  withSendStore(async () => {
+    const all = validPasswords(((await browser.storage.local.get('pagePasswords')) as { pagePasswords?: unknown }).pagePasswords);
+    return all[id]?.p ?? '';
+  });
+
 // ---- 接続先 ----
 // 設定の Click'n'Load の接続先。ほかの PC の時は、その PC を呼ぶ権限をもらっていなければ例外
 async function cnlBase(override?: string): Promise<string> {
@@ -153,6 +160,8 @@ export async function sendFromPage(msg: Record<string, unknown>, tab: { id?: Tab
   const req = readSend(msg);
   if (!req) return { error: '送れる Gofile の URL ではありません' };
   const page = tab.url || 'https://gofile.io/';
+  // ページは平文を持たないので、覚えているパスワードは ID で頼まれる
+  if (!req.opts.password && typeof msg.passwordId === 'string') req.opts.password = await storedPassword(msg.passwordId);
   try {
     await cnlAdd(await cnlBase(), req.urls, req.opts, page);
   } catch (e) {

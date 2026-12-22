@@ -28,7 +28,7 @@ let state: PageState = {
   },
   history: [],
   unsent: [],
-  passwords: {},
+  passwordIds: {},
 };
 let gotState = false;
 

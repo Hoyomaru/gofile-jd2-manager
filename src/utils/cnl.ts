@@ -221,7 +221,7 @@ export function validUnsent(raw: unknown, now = Date.now()): { list: UnsentEntry
   return { list, expired };
 }
 
-export const unsentUrlCount = (list: UnsentEntry[]): number => list.reduce((n, e) => n + e.urls.length, 0);
+export const unsentUrlCount = (list: Pick<UnsentEntry, 'urls'>[]): number => list.reduce((n, e) => n + e.urls.length, 0);
 
 // ---- ページで入れたフォルダのパスワード（storage.local の pagePasswords）----
 // Gofile 自身はハッシュしか残さないが、JD2 の Gofile プラグインは平文を受け取るので、入力欄から送った値を取っておく。
@@ -270,8 +270,21 @@ export type PageRequest = (typeof PAGE_REQUESTS)[number];
 export interface PageState {
   settings: CnlSettings;
   history: HistoryEntry[];
-  unsent: UnsentEntry[];
-  passwords: PasswordRecord;
+  unsent: PageUnsent[];
+  // パスワードを覚えている ID と、覚えた時刻
+  passwordIds: Record<string, number>;
+}
+// パスワードの平文は渡さない（ほかのタブで入れたものまで、開いている Gofile のページすべてに届いてしまうため）。
+// 渡すのは有無だけで、送る時に ID（cnlSend の passwordId）から background が引く
+export type PageUnsent = Omit<UnsentEntry, 'password'> & { hasPassword: boolean };
+
+// storage.local の中身から、ページに渡してよい形だけを作る
+export function pageRecords(local: Record<string, unknown>, now = Date.now()): Omit<PageState, 'settings'> {
+  return {
+    history: validHistory(local.sendHistory, now),
+    unsent: validUnsent(local.unsent, now).list.map(({ password, ...rest }) => ({ ...rest, hasPassword: !!password })),
+    passwordIds: Object.fromEntries(Object.entries(validPasswords(local.pagePasswords, now)).map(([id, e]) => [id, e.t])),
+  };
 }
 
 // background から届く知らせ（自動の送り直しの結果）と、右クリックメニューから開く画面

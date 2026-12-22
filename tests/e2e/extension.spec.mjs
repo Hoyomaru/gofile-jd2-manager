@@ -147,6 +147,41 @@ test('JD2 へ送る: 前に送ったものは確かめてから送り、ペー�
   }
 });
 
+test('JD2 へ送る: ほかのタブで入れたパスワードの平文は、ページに届かない（送る時は渡る）', async ({ context, sw }) => {
+  const jd2 = await startFakeJd2();
+  try {
+    await storageSet(sw, 'sync', { jdApiUrl: '', cnlUrl: jd2.url, cnlAutoResend: false });
+    const at = Date.now();
+    await storageSet(sw, 'local', {
+      pagePasswords: { FmKnown1: { p: 'plain-secret-1', t: at }, Other11: { p: 'plain-secret-2', t: at } },
+      unsent: [
+        { id: 'u1', at, urls: ['https://gofile.io/d/Other11'], password: 'plain-secret-3', dir: '', autoStart: false, page: '' },
+      ],
+    });
+    // ブリッジとの口に届いたものを全部控える
+    await context.addInitScript(() => {
+      const Original = window.MessageChannel;
+      window.__seen = [];
+      window.MessageChannel = class extends Original {
+        constructor() {
+          super();
+          this.port1.addEventListener('message', (e) => window.__seen.push(JSON.stringify(e.data)));
+        }
+      };
+    });
+    const page = await openGofile(context, 'FmKnown1');
+    await expect(page.locator('#gtc-jd-pending')).toHaveText('未送信 1');
+    await sendFromToolbar(page, 'このフォルダ全体');
+    await expect.poll(() => jd2.flashgot.length).toBe(1);
+    expect(jd2.flashgot[0].get('dpass')).toBe('plain-secret-1');
+    const seen = (await page.evaluate(() => window.__seen)).join('\n');
+    expect(seen).toContain('Other11');
+    expect(seen).not.toContain('plain-secret');
+  } finally {
+    await jd2.close();
+  }
+});
+
 test('JD2 へ送る: つながらない時は未送信に取っておき、一覧の「送り直す」で送る', async ({ context, sw }) => {
   // 9 番のポートには何もいない（つながらない）。自動の送り直しは切っておく（手で送り直す流れを見る）
   await storageSet(sw, 'sync', { jdApiUrl: '', cnlUrl: 'http://127.0.0.1:9', cnlAutoResend: false });

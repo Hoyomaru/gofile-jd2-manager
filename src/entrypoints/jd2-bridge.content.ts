@@ -1,12 +1,12 @@
 // Gofile のページで、ページの中の画面（jd2-page.content.ts、MAIN world）と background の間をつなぐ（ISOLATED world）。
 // - ページの中の画面が渡してくる MessageChannel の口を、最初の 1 通だけ受け取る（ページのスクリプトには渡さない）
 // - 頼み（送る・送り直すなど。src/utils/cnl.ts の PAGE_REQUESTS だけ）を background に送り、応答を返す
-// - 記録と設定（送信履歴・未送信・パスワード・送る設定）を storage から読んで渡し、変わるたびに渡し直す
+// - 記録と設定（送信履歴・未送信・パスワードの有無・送る設定）を storage から読んで渡し、変わるたびに渡し直す
 // - background からの知らせ（自動の送り直しの結果・右クリックメニュー）を渡す
 // storage には書かない（書くのは background の send.ts だけ）。
 import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
-import { BRIDGE_HELLO, BRIDGE_MARK, PAGE_REQUESTS, type PageState, validHistory, validPasswords, validUnsent } from '@/utils/cnl';
+import { BRIDGE_HELLO, BRIDGE_MARK, PAGE_REQUESTS, type PageState, pageRecords } from '@/utils/cnl';
 import { DEFAULTS, type Settings } from '@/utils/settings';
 
 export default defineContentScript({
@@ -52,12 +52,7 @@ function main(): void {
       browser.storage.sync.get(Object.fromEntries(SYNC_KEYS.map((k) => [k, DEFAULTS[k]]))) as Promise<Partial<Settings>>,
     ]);
     const settings = Object.fromEntries(SYNC_KEYS.map((k) => [k, sync[k] ?? DEFAULTS[k]])) as unknown as PageState['settings'];
-    return {
-      settings,
-      history: validHistory(local.sendHistory),
-      unsent: validUnsent(local.unsent).list,
-      passwords: validPasswords(local.pagePasswords),
-    };
+    return { settings, ...pageRecords(local) };
   }
 
   // 変わった時にまとめて 1 回だけ渡す
