@@ -1,5 +1,7 @@
 # CLAUDE.md — gofile-jd2-manager
 
+> **このリポジトリは更新しない。** 開発と配布は [jd2-extensions](https://github.com/Hoyomaru/jd2-extensions) に移った。直す時は、そちらの `apps/gofile-jd2-manager` を直す。
+
 GoFile のタブを整理する Chrome / Edge 拡張（TypeScript・WXT・MV3）。
 使い方・判定のしくみ・安全のための決まりは README.md、ファイルの置き場所とテストは README の「開発メモ」にある。触る前にそこを読む。
 
@@ -18,7 +20,6 @@ npm run e2e        # ビルドして E2E だけ（初回は npx playwright insta
 - main へ直接 push しない（ルールセットで止まる）。ブランチを切って PR を作る。
 - 必須のチェック `check (24.x)`・`check (26.x)`・`e2e` が通ると auto-merge でマージされる（`gh pr merge --auto --squash`）。
 - squash でマージされ、PR のタイトルと本文がそのままコミットになる。タイトルは「領域：何をするか（補足）」、本文は「## 内容」と「## 確かめたこと（手元）」。
-- Dependabot の PR は、メジャー以外は CI が通れば自動でマージされる（`.github/workflows/dependabot-auto-merge.yml`）。
 - 文章（README・コメント・PR）は日本語で、むずかしい言葉を避けて書く。
 - リリースは `package.json` の version を上げてコミットし、`v<版>` のタグを push する（下書きの Release に ZIP が付く。下書きができたら、ZIP が付いているのを確かめて Claude が `gh release edit v<版> --draft=false` で公開してよい）。
 
